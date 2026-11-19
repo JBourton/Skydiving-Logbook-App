@@ -3,7 +3,7 @@ import { saveReviewedJumpsAction } from '~/app/(app)/jumps/actions'
 import { ImportFlow } from '~/components/ImportFlow'
 import { PageHeader } from '~/components/Primitives'
 import { toJumpFormValues } from '~/lib/jump-form'
-import { loadLogbook } from '~/lib/logbook-view'
+import { licenceForRules, loadLogbook } from '~/lib/logbook-view'
 
 export const metadata: Metadata = { title: 'Scan logbook pages' }
 
@@ -24,6 +24,7 @@ export default async function ImportPage() {
         canReadPages={false}
         dropZones={view.dropZones.map(({ id, name }) => ({ id, name }))}
         action={saveReviewedJumpsAction}
+        licence={licenceForRules(view)}
       />
     </>
   )

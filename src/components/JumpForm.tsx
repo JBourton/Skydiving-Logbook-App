@@ -1,9 +1,10 @@
 'use client'
 
 import { useActionState, useState, type ReactNode } from 'react'
-import { deployAltitudeWarning } from '~/domain/deploy-altitude'
+import { deployAltitudeWarning, minimumOpeningHeightFt } from '~/domain/deploy-altitude'
 import { missingFields, type MissingJumpField } from '~/domain/jump-completeness'
 import { estimateFreefallSeconds } from '~/domain/logbook-insights'
+import type { LicenceLevel } from '~/domain/progression'
 import { emptyJumpFormState, type JumpFormField, type JumpFormState, type JumpFormValues } from '~/lib/jump-form'
 
 const formSettings = {
@@ -24,20 +25,22 @@ type JumpFormProps = {
   dropZones: ReadonlyArray<{ id: string; name: string; country: string }>
   aircraftSuggestions: readonly string[]
   prefilledFromJumpNumber: number | null
+  /** which opening-height minimum the deploy warning uses; A until the licence is stored */
+  licence?: LicenceLevel
 }
 
 function toNumberOrNull(value: string): number | null {
   return value.trim() === '' || Number.isNaN(Number(value)) ? null : Number(value)
 }
 
-export function JumpForm({ action, initialValues, dropZones, aircraftSuggestions, prefilledFromJumpNumber }: JumpFormProps) {
+export function JumpForm({ action, initialValues, dropZones, aircraftSuggestions, prefilledFromJumpNumber, licence = 'A' }: JumpFormProps) {
   const [state, formAction, isSaving] = useActionState(action, emptyJumpFormState)
   const [values, setValues] = useState(initialValues)
   const setField = (field: JumpFormField, value: string) => setValues((current) => ({ ...current, [field]: value }))
 
   const exitFt = toNumberOrNull(values.exitAltitudeFt)
   const deployFt = toNumberOrNull(values.deployAltitudeFt)
-  const deployWarning = deployAltitudeWarning(deployFt)
+  const deployWarning = deployAltitudeWarning(deployFt, licence)
   const estimatedDelay = exitFt !== null && deployFt !== null ? estimateFreefallSeconds(exitFt, deployFt) : null
   const stillMissing = missingFields({
     exitAltitudeFt: exitFt,
@@ -106,6 +109,7 @@ export function JumpForm({ action, initialValues, dropZones, aircraftSuggestions
 
         <Field label="Deploy altitude (ft)" field="deployAltitudeFt" error={state.fieldErrors.deployAltitudeFt}>
           <input {...fieldProps('deployAltitudeFt')} type="number" inputMode="numeric" step={500} />
+          <p className="mt-2 text-meta text-ink-soft">Where you pulled. The canopy has to be fully open by {minimumOpeningHeightFt[licence].toLocaleString('en-GB')} ft.</p>
         </Field>
         <Field label="Delay (seconds)" field="delaySeconds" error={state.fieldErrors.delaySeconds}>
           <input {...fieldProps('delaySeconds')} type="number" inputMode="numeric" />

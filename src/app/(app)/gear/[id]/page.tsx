@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation'
 import { JumpList } from '~/components/JumpList'
 import { PageHeader, Section, TextLink } from '~/components/Primitives'
 import { formatDate, pluralise } from '~/lib/format'
-import { gearKindNames, loadLogbook } from '~/lib/logbook-view'
+import { gearKindNames, loadLogbook, minimumOpeningFtFor } from '~/lib/logbook-view'
 
 type GearItemPageProps = { params: Promise<{ id: string }> }
 
@@ -28,7 +28,7 @@ export default async function GearItemPage({ params }: GearItemPageProps) {
         lede={`${gearKindNames[item.kind]}${bought}. ${pluralise(jumps.length, 'jump')}${item.retired ? ', now retired' : ''}.`}
       />
       <Section title="Jumps it's been on">
-        <JumpList rows={view.rowsNewestFirst(jumps)} />
+        <JumpList rows={view.rowsNewestFirst(jumps)} minimumOpeningFt={minimumOpeningFtFor(view)} />
       </Section>
     </>
   )

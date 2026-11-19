@@ -3,7 +3,7 @@ import { createJumpAction } from '~/app/(app)/jumps/actions'
 import { JumpForm } from '~/components/JumpForm'
 import { PageHeader } from '~/components/Primitives'
 import { toJumpFormValues } from '~/lib/jump-form'
-import { loadLogbook } from '~/lib/logbook-view'
+import { licenceForRules, loadLogbook } from '~/lib/logbook-view'
 import { getServices } from '~/lib/services'
 
 export const metadata: Metadata = { title: 'Log a jump' }
@@ -34,6 +34,7 @@ export default async function NewJumpPage() {
         initialValues={initialValues}
         dropZones={view.dropZones.map(({ id, name, country }) => ({ id, name, country }))}
         aircraftSuggestions={aircraftSuggestions}
+        licence={licenceForRules(view)}
         prefilledFromJumpNumber={lastJump?.jumpNumber ?? null}
       />
     </>

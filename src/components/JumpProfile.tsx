@@ -1,4 +1,4 @@
-import { A_LICENCE_MIN_DEPLOY_ALTITUDE_FT } from '~/domain/deploy-altitude'
+import { minimumOpeningHeightFt } from '~/domain/deploy-altitude'
 import { formatFeet } from '~/lib/format'
 
 // every jump drawn the way you lived it: a solid bar for freefall from exit down to deploy, then a
@@ -14,6 +14,8 @@ type ProfileProps = {
   deployAltitudeFt: number | null
   height?: number
   label?: string
+  /** the jumper's minimum opening height; a pull at or below it gets a red tick */
+  minimumOpeningFt?: number
 }
 
 function altitudeToY(altitudeFt: number, height: number): number {
@@ -22,11 +24,11 @@ function altitudeToY(altitudeFt: number, height: number): number {
 }
 
 /** The compact column used in logbook rows & the recent-jumps skyline. */
-export function JumpProfile({ exitAltitudeFt, deployAltitudeFt, height = 48, label }: ProfileProps) {
+export function JumpProfile({ exitAltitudeFt, deployAltitudeFt, height = 48, label, minimumOpeningFt = minimumOpeningHeightFt.A }: ProfileProps) {
   const width = profileSettings.columnWidth
   const exitY = exitAltitudeFt === null ? null : altitudeToY(exitAltitudeFt, height)
   const deployY = deployAltitudeFt === null ? null : altitudeToY(deployAltitudeFt, height)
-  const deployIsLow = deployAltitudeFt !== null && deployAltitudeFt < A_LICENCE_MIN_DEPLOY_ALTITUDE_FT
+  const deployIsLow = deployAltitudeFt !== null && deployAltitudeFt <= minimumOpeningFt
 
   return (
     <svg
@@ -60,15 +62,17 @@ export function AltitudeTape({
   exitAltitudeFt,
   deployAltitudeFt,
   delayLabel,
+  minimumOpeningFt = minimumOpeningHeightFt.A,
 }: {
   exitAltitudeFt: number | null
   deployAltitudeFt: number | null
   delayLabel: string | null
+  minimumOpeningFt?: number
 }) {
   const height = 320
   const exitY = exitAltitudeFt === null ? null : altitudeToY(exitAltitudeFt, height)
   const deployY = deployAltitudeFt === null ? null : altitudeToY(deployAltitudeFt, height)
-  const minimumY = altitudeToY(A_LICENCE_MIN_DEPLOY_ALTITUDE_FT, height)
+  const minimumY = altitudeToY(minimumOpeningFt, height)
   const scaleMarks = [0, 5000, 10000, 15000]
   const labelPositions = spreadLabels(exitY, deployY, height)
 
@@ -100,7 +104,7 @@ export function AltitudeTape({
         y={labelPositions.deployY}
         title="Deploy"
         value={deployAltitudeFt === null ? 'Not recorded' : formatFeet(deployAltitudeFt)}
-        isWarning={deployAltitudeFt !== null && deployAltitudeFt < A_LICENCE_MIN_DEPLOY_ALTITUDE_FT}
+        isWarning={deployAltitudeFt !== null && deployAltitudeFt <= minimumOpeningFt}
       />
     </div>
   )

@@ -10,7 +10,7 @@ import type { JumpListRow } from '~/lib/logbook-view'
 // paper logbook: number, date, place, aircraft, heights, delay, canopy
 const ledgerColumns = '@4xl:grid-cols-[12px_3.5rem_7.5rem_minmax(9rem,1fr)_7rem_5.75rem_5.75rem_4rem_4rem]'
 
-export function JumpList({ rows, highlightJumpNumber }: { rows: readonly JumpListRow[]; highlightJumpNumber?: number }) {
+export function JumpList({ rows, highlightJumpNumber, minimumOpeningFt }: { rows: readonly JumpListRow[]; highlightJumpNumber?: number; minimumOpeningFt?: number }) {
   return (
     <div className="@container">
       <div aria-hidden="true" className={`hidden gap-x-3 px-3 pb-3 text-meta text-ink-soft @4xl:grid ${ledgerColumns}`}>
@@ -26,14 +26,14 @@ export function JumpList({ rows, highlightJumpNumber }: { rows: readonly JumpLis
       </div>
       <ol aria-label="Jumps, newest first" className="flex flex-col gap-1">
         {rows.map((row) => (
-          <JumpListItem key={row.jump.id} row={row} isHighlighted={row.jump.jumpNumber === highlightJumpNumber} />
+          <JumpListItem key={row.jump.id} row={row} isHighlighted={row.jump.jumpNumber === highlightJumpNumber} minimumOpeningFt={minimumOpeningFt} />
         ))}
       </ol>
     </div>
   )
 }
 
-function JumpListItem({ row, isHighlighted }: { row: JumpListRow; isHighlighted: boolean }) {
+function JumpListItem({ row, isHighlighted, minimumOpeningFt }: { row: JumpListRow; isHighlighted: boolean; minimumOpeningFt?: number }) {
   const { jump } = row
   const isIncomplete = missingFields(jump).length > 0
 
@@ -43,7 +43,7 @@ function JumpListItem({ row, isHighlighted }: { row: JumpListRow; isHighlighted:
         href={`/jumps/${jump.id}`}
         className={`grid grid-cols-[12px_1fr_auto] items-center gap-x-4 rounded-control px-3 py-3.5 hover:bg-haze @4xl:gap-x-3 ${ledgerColumns} ${isHighlighted ? 'just-saved' : ''}`}
       >
-        <JumpProfile exitAltitudeFt={jump.exitAltitudeFt} deployAltitudeFt={jump.deployAltitudeFt} />
+        <JumpProfile exitAltitudeFt={jump.exitAltitudeFt} deployAltitudeFt={jump.deployAltitudeFt} minimumOpeningFt={minimumOpeningFt} />
 
         <div className="min-w-0 @4xl:contents">
           <p className="flex items-baseline gap-3 @4xl:contents">
