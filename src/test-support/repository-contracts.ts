@@ -388,6 +388,22 @@ export function runTagRepositoryContract(name: string, createHarness: () => Prom
       expect((await harness.tags.listByUser(userId)).map((tag) => tag.name)).toEqual(['Solo'])
     })
 
+    it('retires a tag & brings it back, leaving it on past jumps throughout', async () => {
+      const userId = await harness.createUser()
+      const otherUserId = await harness.createUser()
+      const solo = await harness.tags.create(userId, { name: 'Solo', category: 'discipline' })
+      const jump = await harness.jumps.create(userId, { jumpNumber: 1, date: '2026-05-01', tagIds: [solo.id] })
+      expect(solo.retiredAt).toBeNull()
+
+      expect((await harness.tags.setRetired(userId, solo.id, true))?.retiredAt).toBeInstanceOf(Date)
+      expect((await harness.tags.listByUser(userId))[0]?.retiredAt).toBeInstanceOf(Date)
+      expect(tagNamesOn(await harness.tags.tagsByJump(userId), jump.id)).toEqual(['Solo'])
+
+      expect((await harness.tags.setRetired(userId, solo.id, false))?.retiredAt).toBeNull()
+      expect(await harness.tags.setRetired(otherUserId, solo.id, true)).toBeNull()
+      expect(await harness.tags.setRetired(userId, 'not-a-tag-id', true)).toBeNull()
+    })
+
     it('takes a removed tag off every jump', async () => {
       const userId = await harness.createUser()
       const solo = await harness.tags.create(userId, { name: 'Solo', category: 'discipline' })

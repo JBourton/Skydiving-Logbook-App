@@ -19,6 +19,12 @@ export interface TagRepository {
    */
   rename(userId: string, tagId: string, name: string): Promise<Tag | null>
 
+  /**
+   * Retires a tag (hidden from the jump form, kept on past jumps) or brings it back. Returns null
+   * when the tag isn't the user's.
+   */
+  setRetired(userId: string, tagId: string, retired: boolean): Promise<Tag | null>
+
   /** Deletes a tag & takes it off every jump. Returns false when the tag isn't the user's. */
   remove(userId: string, tagId: string): Promise<boolean>
 }

@@ -8,6 +8,13 @@
       "when": 1794765206965,
       "tag": "0000_silly_venom",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796055793631,
+      "tag": "0001_tag_retirement",
+      "breakpoints": true
     }
   ]
 }

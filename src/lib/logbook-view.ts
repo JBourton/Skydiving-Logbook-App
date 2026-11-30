@@ -90,6 +90,18 @@ export function minimumOpeningFtFor(view: LogbookView): number {
   return minimumOpeningHeightFt[licenceForRules(view)]
 }
 
+/** The date each tag was last used on an active jump, for spotting tags you've moved past. */
+export function tagLastUsedOn(view: LogbookView): Map<string, string> {
+  const lastUsed = new Map<string, string>()
+  for (const jump of view.jumps) {
+    for (const tag of view.tagsByJump.get(jump.id) ?? []) {
+      const previous = lastUsed.get(tag.id)
+      if (previous === undefined || jump.date > previous) lastUsed.set(tag.id, jump.date)
+    }
+  }
+  return lastUsed
+}
+
 /** Most recent jump date per discipline tag, for the per-discipline currency countdowns. */
 export function lastJumpDateByDiscipline(view: LogbookView): Map<string, string> {
   const lastDates = new Map<string, string>()

@@ -16,6 +16,7 @@ export default async function EditJumpPage({ params }: EditJumpPageProps) {
   const jump = view.jumps.find((candidate) => candidate.id === id)
   if (!jump) notFound()
 
+  const tagIdsOnThisJump = new Set((view.tagsByJump.get(jump.id) ?? []).map((tag) => tag.id))
   const aircraftSuggestions = [...new Set(view.jumps.map((candidate) => candidate.aircraft).filter((aircraft): aircraft is string => Boolean(aircraft)).reverse())]
 
   return (
@@ -29,8 +30,10 @@ export default async function EditJumpPage({ params }: EditJumpPageProps) {
         initialValues={toJumpFormValues(jump)}
         dropZones={view.dropZones.map(({ id: dropZoneId, name, country }) => ({ id: dropZoneId, name, country }))}
         aircraftSuggestions={aircraftSuggestions}
-        tags={view.tags.map(({ id: tagId, name, category }) => ({ id: tagId, name, category }))}
-        initialTagIds={(view.tagsByJump.get(jump.id) ?? []).map((tag) => tag.id)}
+        tags={view.tags
+          .filter((tag) => tag.retiredAt === null || tagIdsOnThisJump.has(tag.id))
+          .map(({ id: tagId, name, category }) => ({ id: tagId, name, category }))}
+        initialTagIds={[...tagIdsOnThisJump]}
         licence={licenceForRules(view)}
         prefilledFromJumpNumber={null}
       />

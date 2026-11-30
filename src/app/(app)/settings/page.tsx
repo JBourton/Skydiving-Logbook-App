@@ -1,12 +1,12 @@
 import type { Metadata } from 'next'
 import { cookies } from 'next/headers'
-import { addStarterTagsAction, createTagAction, deleteTagAction, renameTagAction } from '~/app/(app)/settings/actions'
+import { addStarterTagsAction, createTagAction, deleteTagAction, renameTagAction, retireTagsAction, setTagRetiredAction } from '~/app/(app)/settings/actions'
 import { EmptyState, PageHeader, Readout, Section, TextLink } from '~/components/Primitives'
 import { ThemeToggle } from '~/components/ThemeToggle'
-import { missingStarterTags, starterTagSettings } from '~/domain/starter-tags'
+import { missingStarterTags, tagRuleSettings, tagsToSuggestRetiring } from '~/domain/tag-rules'
 import { type Tag, tagCategories } from '~/domain/tag'
 import { pluralise, tagCategoryLabels } from '~/lib/format'
-import { type LogbookView, loadLogbook } from '~/lib/logbook-view'
+import { type LogbookView, loadLogbook, tagLastUsedOn } from '~/lib/logbook-view'
 
 export const metadata: Metadata = { title: 'Settings' }
 
@@ -79,6 +79,8 @@ const tagDoneMessages: Record<string, string> = {
   added: 'Tag added.',
   renamed: 'Tag renamed.',
   deleted: 'Tag deleted & taken off its jumps.',
+  retired: 'Tag retired. It stays on your past jumps.',
+  restored: 'Tag brought back.',
 }
 
 // the actions send back a short code instead of a sentence, so nobody can put made-up text on this page via the URL
@@ -88,6 +90,8 @@ function tagStatusMessage(status: string): { text: string; isProblem: boolean } 
     const addedCount = Number(starterMatch[1])
     return { text: addedCount === 0 ? 'You already had every starter tag.' : `Added ${pluralise(addedCount, 'starter tag')}.`, isProblem: false }
   }
+  const retiredMatch = /^retired-(\d+)$/.exec(status)
+  if (retiredMatch) return { text: `Retired ${pluralise(Number(retiredMatch[1]), 'tag')}. They stay on your past jumps.`, isProblem: false }
   if (status in tagProblemMessages) return { text: tagProblemMessages[status], isProblem: true }
   if (status in tagDoneMessages) return { text: tagDoneMessages[status], isProblem: false }
   return null
@@ -96,7 +100,10 @@ function tagStatusMessage(status: string): { text: string; isProblem: boolean } 
 function TagSettings({ view, status }: { view: LogbookView; status: string }) {
   const message = tagStatusMessage(status)
   const missing = missingStarterTags(view.tags)
-  const isWholeSetMissing = missing.length === starterTagSettings.tags.length
+  const isWholeSetMissing = missing.length === tagRuleSettings.starterTags.length
+  const suggestedForRetiring = tagsToSuggestRetiring(view.tags, tagLastUsedOn(view), view.today)
+  const activeTags = view.tags.filter((tag) => tag.retiredAt === null)
+  const retiredTags = view.tags.filter((tag) => tag.retiredAt !== null)
   const activeJumpIds = new Set(view.jumps.map((jump) => jump.id))
   const jumpsPerTag = new Map<string, number>()
   for (const [jumpId, jumpsTags] of view.tagsByJump) {
@@ -105,7 +112,7 @@ function TagSettings({ view, status }: { view: LogbookView; status: string }) {
   }
 
   return (
-    <Section id="tags" title="Tags" description="Yours to add, rename & delete. Discipline tags drive the per-discipline currency on Today.">
+    <Section id="tags" title="Tags" description="Yours to add, rename, retire & delete. Discipline tags drive the per-discipline currency on Today.">
       {message ? (
         <p role="status" className={`mb-6 rounded-control px-4 py-3 font-bold ${message.isProblem ? 'bg-caution-soft text-caution' : 'bg-haze'}`}>
           {message.text}
@@ -122,10 +129,26 @@ function TagSettings({ view, status }: { view: LogbookView; status: string }) {
         </form>
       ) : null}
 
-      {view.tags.length > 0 ? (
+      {suggestedForRetiring.length > 0 ? (
+        <form action={retireTagsAction} className="mb-8 max-w-[44rem] rounded-panel bg-haze px-5 py-5">
+          {suggestedForRetiring.map((tag) => (
+            <input key={tag.id} type="hidden" name="tagIds" value={tag.id} />
+          ))}
+          <p className="font-bold">Tidy up {pluralise(suggestedForRetiring.length, 'old tag')}</p>
+          <p className="mt-1 text-meta text-ink-soft">
+            {suggestedForRetiring.map((tag) => tag.name).join(', ')} {suggestedForRetiring.length === 1 ? "hasn't" : "haven't"} been used for over{' '}
+            {tagRuleSettings.retireSuggestion.unusedForMonths} months. Retiring hides them from the jump form, & they stay on your past jumps.
+          </p>
+          <button type="submit" className="mt-4 min-h-12 rounded-control bg-ink px-5 font-bold text-paper hover:bg-ink-soft">
+            {suggestedForRetiring.length === 1 ? 'Retire it' : 'Retire them'}
+          </button>
+        </form>
+      ) : null}
+
+      {activeTags.length > 0 ? (
         <div className="flex max-w-[44rem] flex-col gap-6">
           {tagCategories.map((category) => {
-            const tagsInCategory = view.tags.filter((tag) => tag.category === category)
+            const tagsInCategory = activeTags.filter((tag) => tag.category === category)
             if (tagsInCategory.length === 0) return null
             return (
               <div key={category}>
@@ -138,6 +161,17 @@ function TagSettings({ view, status }: { view: LogbookView; status: string }) {
               </div>
             )
           })}
+        </div>
+      ) : null}
+
+      {retiredTags.length > 0 ? (
+        <div className="mt-8 max-w-[44rem]">
+          <h3 className="text-meta font-normal text-ink-soft">Retired, so hidden from the jump form</h3>
+          <ul className="mt-1">
+            {retiredTags.map((tag) => (
+              <TagRow key={tag.id} tag={tag} jumpCount={jumpsPerTag.get(tag.id) ?? 0} />
+            ))}
+          </ul>
         </div>
       ) : null}
 
@@ -164,32 +198,40 @@ function TagSettings({ view, status }: { view: LogbookView; status: string }) {
   )
 }
 
-// editing sits behind a plain <details>, so renaming & deleting work before any JavaScript loads
+// editing sits behind a plain <details>, so renaming, retiring & deleting work before any JavaScript loads
 function TagRow({ tag, jumpCount }: { tag: Tag; jumpCount: number }) {
+  const isRetired = tag.retiredAt !== null
   return (
     <li>
       <details className="group">
         <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-4 rounded-control px-2 hover:bg-haze [&::-webkit-details-marker]:hidden">
           <span>
-            <span className="font-bold">{tag.name}</span> <span className="text-meta text-ink-soft">{pluralise(jumpCount, 'jump')}</span>
+            <span className={`font-bold ${isRetired ? 'text-ink-soft' : ''}`}>{tag.name}</span> <span className="text-meta text-ink-soft">{pluralise(jumpCount, 'jump')}</span>
           </span>
           <span className="text-meta font-bold text-ink-soft underline decoration-2 underline-offset-4 group-open:no-underline">
             <span className="group-open:hidden">Edit</span>
             <span className="hidden group-open:inline">Close</span>
           </span>
         </summary>
-        <div className="mt-1 mb-3 flex flex-col gap-3 rounded-panel bg-haze p-4 sm:flex-row sm:items-center [&_input]:bg-paper">
-          <form action={renameTagAction.bind(null, tag.id)} className="flex flex-1 gap-2">
+        <div className="mt-1 mb-3 flex flex-col gap-3 rounded-panel bg-haze p-4 [&_input]:bg-paper">
+          <form action={renameTagAction.bind(null, tag.id)} className="flex gap-2">
             <input type="text" name="name" defaultValue={tag.name} required maxLength={40} aria-label={`New name for ${tag.name}`} autoComplete="off" />
             <button type="submit" className="min-h-[3.25rem] shrink-0 rounded-control bg-ink px-5 font-bold text-paper hover:bg-ink-soft">
               Rename
             </button>
           </form>
-          <form action={deleteTagAction.bind(null, tag.id)}>
-            <button type="submit" className="min-h-[3.25rem] rounded-control bg-warn-soft px-5 font-bold text-warn">
-              {jumpCount > 0 ? `Delete & take off ${pluralise(jumpCount, 'jump')}` : 'Delete'}
-            </button>
-          </form>
+          <div className="flex flex-wrap gap-2">
+            <form action={setTagRetiredAction.bind(null, tag.id, !isRetired)}>
+              <button type="submit" className="min-h-[3.25rem] rounded-control bg-paper px-5 font-bold hover:bg-haze-strong">
+                {isRetired ? 'Bring back' : 'Retire'}
+              </button>
+            </form>
+            <form action={deleteTagAction.bind(null, tag.id)}>
+              <button type="submit" className="min-h-[3.25rem] rounded-control bg-warn-soft px-5 font-bold text-warn">
+                {jumpCount > 0 ? `Delete & take off ${pluralise(jumpCount, 'jump')}` : 'Delete'}
+              </button>
+            </form>
+          </div>
         </div>
       </details>
     </li>

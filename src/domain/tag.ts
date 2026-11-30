@@ -13,6 +13,8 @@ export type Tag = {
   category: TagCategory
   /** stable key for code to look a tag up by, like 'fs'; null for tags the user made up */
   canonicalKey: string | null
+  /** set when retired: hidden from the jump form, but still on every past jump & in the filters */
+  retiredAt: Date | null
   createdAt: Date
 }
 

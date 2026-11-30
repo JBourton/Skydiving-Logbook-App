@@ -315,7 +315,7 @@ export function buildDemoLogbook(today: string): {
   return {
     jumps,
     dropZones: demoDropZones,
-    tags: uniqueTagSpecs.map((spec) => ({ id: demoTagId(spec), userId: demoSettings.userId, name: spec.name, category: spec.category, canonicalKey: spec.canonicalKey, createdAt })),
+    tags: uniqueTagSpecs.map((spec) => ({ id: demoTagId(spec), userId: demoSettings.userId, name: spec.name, category: spec.category, canonicalKey: spec.canonicalKey, retiredAt: null, createdAt })),
     jumpTags: generated.flatMap((entry) => entry.tags.map((spec) => ({ jumpId: entry.jump.id, tagId: demoTagId(spec) }))),
     previewOnly: {
       isSample: true,

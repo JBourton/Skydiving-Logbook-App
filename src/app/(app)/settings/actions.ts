@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
-import { missingStarterTags } from '~/domain/starter-tags'
+import { missingStarterTags } from '~/domain/tag-rules'
 import { DuplicateTagNameError, type Tag } from '~/domain/tag'
 import { getCurrentUserId } from '~/lib/current-user'
 import { getServices } from '~/lib/services'
@@ -60,6 +60,23 @@ export async function renameTagAction(tagId: string, formData: FormData): Promis
     throw renameTagError
   }
   backToTags(renamedTag ? 'renamed' : 'not-found')
+}
+
+export async function setTagRetiredAction(tagId: string, retired: boolean): Promise<void> {
+  const userId = await getCurrentUserId()
+  const tag = await getServices().tagRepository.setRetired(userId, tagId, retired)
+  backToTags(tag ? (retired ? 'retired' : 'restored') : 'not-found')
+}
+
+// the "tidy up" suggestion sends every suggested tag at once
+export async function retireTagsAction(formData: FormData): Promise<void> {
+  const userId = await getCurrentUserId()
+  const { tagRepository } = getServices()
+  let retiredCount = 0
+  for (const tagId of formData.getAll('tagIds')) {
+    if (typeof tagId === 'string' && (await tagRepository.setRetired(userId, tagId, true))) retiredCount += 1
+  }
+  backToTags(`retired-${retiredCount}`)
 }
 
 export async function deleteTagAction(tagId: string): Promise<void> {

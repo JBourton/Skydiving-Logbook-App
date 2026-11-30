@@ -5,7 +5,7 @@ import { compareTags, DuplicateTagNameError, type NewTag, type Tag } from '~/dom
 import type { TagRepository } from '~/ports/tag-repository'
 
 function toTag(row: typeof tags.$inferSelect): Tag {
-  return { id: row.id, userId: row.userId, name: row.name, category: row.category, canonicalKey: row.canonicalKey, createdAt: row.createdAt }
+  return { id: row.id, userId: row.userId, name: row.name, category: row.category, canonicalKey: row.canonicalKey, retiredAt: row.retiredAt, createdAt: row.createdAt }
 }
 
 export class DrizzleTagRepository implements TagRepository {
@@ -52,6 +52,12 @@ export class DrizzleTagRepository implements TagRepository {
       if (isUniqueViolation(renameTagError, 'tags_user_name_unique')) throw new DuplicateTagNameError(userId, name)
       throw renameTagError
     }
+  }
+
+  async setRetired(userId: string, tagId: string, retired: boolean): Promise<Tag | null> {
+    if (!isUuid(tagId)) return null
+    const [row] = await this.db.update(tags).set({ retiredAt: retired ? new Date() : null }).where(and(eq(tags.userId, userId), eq(tags.id, tagId))).returning()
+    return row ? toTag(row) : null
   }
 
   async remove(userId: string, tagId: string): Promise<boolean> {

@@ -13,7 +13,7 @@ export class InMemoryTagRepository implements TagRepository {
   async create(userId: string, newTag: NewTag): Promise<Tag> {
     if (this.store.tags.some((tag) => tag.userId === userId && tag.name === newTag.name)) throw new DuplicateTagNameError(userId, newTag.name)
 
-    const tag: Tag = { id: randomUUID(), userId, name: newTag.name, category: newTag.category, canonicalKey: newTag.canonicalKey ?? null, createdAt: new Date() }
+    const tag: Tag = { id: randomUUID(), userId, name: newTag.name, category: newTag.category, canonicalKey: newTag.canonicalKey ?? null, retiredAt: null, createdAt: new Date() }
     this.store.tags.push(tag)
     return { ...tag }
   }
@@ -35,6 +35,14 @@ export class InMemoryTagRepository implements TagRepository {
     if (this.store.tags.some((other) => other.userId === userId && other.id !== tagId && other.name === name)) throw new DuplicateTagNameError(userId, name)
 
     tag.name = name
+    return { ...tag }
+  }
+
+  async setRetired(userId: string, tagId: string, retired: boolean): Promise<Tag | null> {
+    const tag = this.store.tags.find((candidate) => candidate.userId === userId && candidate.id === tagId)
+    if (!tag) return null
+
+    tag.retiredAt = retired ? new Date() : null
     return { ...tag }
   }
 

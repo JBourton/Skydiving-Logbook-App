@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { createJumpAction } from '~/app/(app)/jumps/actions'
 import { JumpForm } from '~/components/JumpForm'
 import { PageHeader } from '~/components/Primitives'
-import { tagsToCarryOver } from '~/domain/starter-tags'
+import { tagsToCarryOver } from '~/domain/tag-rules'
 import { toJumpFormValues } from '~/lib/jump-form'
 import { licenceForRules, loadLogbook } from '~/lib/logbook-view'
 import { getServices } from '~/lib/services'
@@ -13,7 +13,7 @@ export default async function NewJumpPage() {
   const view = await loadLogbook()
   const nextJumpNumber = await getServices().jumpRepository.nextJumpNumber(view.userId)
   const lastJump = view.jumps.at(-1) ?? null
-  // discipline & event tags carry over like the sticky fields below; starter-tags.ts decides which
+  // discipline & event tags carry over like the sticky fields below; tag-rules.ts decides which
   const carriedOverTags = lastJump ? tagsToCarryOver(view.tagsByJump.get(lastJump.id) ?? []) : []
   // most recent aircraft 1st, so the suggestion list leads with what you're likely in today
   const aircraftSuggestions = [...new Set(view.jumps.map((jump) => jump.aircraft).filter((aircraft): aircraft is string => Boolean(aircraft)).reverse())]
@@ -37,7 +37,7 @@ export default async function NewJumpPage() {
         initialValues={initialValues}
         dropZones={view.dropZones.map(({ id, name, country }) => ({ id, name, country }))}
         aircraftSuggestions={aircraftSuggestions}
-        tags={view.tags.map(({ id, name, category }) => ({ id, name, category }))}
+        tags={view.tags.filter((tag) => tag.retiredAt === null).map(({ id, name, category }) => ({ id, name, category }))}
         initialTagIds={carriedOverTags.map((tag) => tag.id)}
         carriedOverTagNames={carriedOverTags.map((tag) => tag.name)}
         licence={licenceForRules(view)}
