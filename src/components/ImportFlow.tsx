@@ -5,7 +5,7 @@ import { deployAltitudeWarning } from '~/domain/deploy-altitude'
 import { missingFields } from '~/domain/jump-completeness'
 import { estimateFreefallSeconds } from '~/domain/logbook-insights'
 import type { LicenceLevel } from '~/domain/progression'
-import { emptyReviewSaveState, type JumpFormField, type JumpFormValues, type ReviewSaveState } from '~/lib/jump-form'
+import { emptyReviewSaveState, type JumpFormField, type JumpFormValues, type ReviewSaveState } from '~/lib/form-state'
 
 // the OCR trust boundary from ARCHITECTURE.md §4: whatever the model read stays a draft until it's
 // been looked at here, & only ticked drafts are sent to the server, which validates them again

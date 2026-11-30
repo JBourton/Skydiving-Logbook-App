@@ -4,7 +4,8 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { DuplicateJumpNumberError, type NewJump } from '~/domain/jump'
 import { getCurrentUserId } from '~/lib/current-user'
-import { type JumpFormState, parseJumpForm, type ReviewSaveState } from '~/lib/jump-form'
+import type { JumpFormState, ReviewSaveState } from '~/lib/form-state'
+import { parseJumpForm } from '~/lib/jump-form'
 import { getServices } from '~/lib/services'
 
 // server actions for the logbook routes (/jumps/new, /jumps/[id] & /jumps/import). Each one gets

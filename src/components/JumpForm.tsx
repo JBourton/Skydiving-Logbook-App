@@ -8,7 +8,7 @@ import { estimateFreefallSeconds } from '~/domain/logbook-insights'
 import type { LicenceLevel } from '~/domain/progression'
 import { type Tag, tagCategories } from '~/domain/tag'
 import { tagCategoryLabels } from '~/lib/format'
-import { emptyJumpFormState, type JumpFormField, type JumpFormState, type JumpFormValues } from '~/lib/jump-form'
+import { emptyJumpFormState, type JumpFormField, type JumpFormState, type JumpFormValues } from '~/lib/form-state'
 
 const formSettings = {
   // the heights most UK loads go to, so the common case is 1 tap rather than 5 keystrokes
