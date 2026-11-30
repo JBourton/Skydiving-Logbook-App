@@ -43,6 +43,7 @@ erDiagram
         date awarded_on
         text awarded_by "optional"
         uuid jump_id FK "optional"
+        timestamptz created_at
     }
     sign_offs {
         uuid id PK
@@ -52,6 +53,7 @@ erDiagram
         date signed_on
         text signed_by "optional"
         uuid jump_id FK "optional"
+        timestamptz created_at
     }
 ```
 
@@ -61,6 +63,7 @@ erDiagram
 - `code` is text (`A` to `D`, or `JM1`, `CT1`...), checked against the domain's list at the app boundary instead of by a database enum.
 - **There is no `student` row.** Nobody is awarded student status, so recording one would mean inventing a date for something that was never issued. A jumper with no licence row is a student, and `currentLicence()` returns `'student'` for them, which applies the strictest rules the app knows (1-month currency, 3,000 ft minimum opening). Erring towards the stricter rules is the right way round for a safety-adjacent default.
 - `awarded_on` is a calendar date, like `jumps.date`, and it is required. A qualification without a date can't be used to judge an old jump, which is half the reason the table exists, so the date is part of what it means to record one.
+- **Where the exact award date isn't known, the date of the jump it was signed on stands in for it.** Paper logbooks record sign-offs against a jump, so that date is nearly always recoverable from the very logbook this app digitises. The Settings form will fill `awarded_on` from the linked jump when one is chosen, and the date stays editable for when the real one turns up.
 - `awarded_by` is free text, like `jumps.authoriser`.
 - `jump_id` optionally points at the sign-off jump, with `ON DELETE SET NULL`.
 - Unique on `(user_id, kind, code)`, because a licence or grade is only held once.
@@ -98,6 +101,7 @@ erDiagram
 - Postgres won't reject a mistyped code on its own. The Zod schema at the app boundary and the domain's list of codes guard against that instead.
 - Checklist item keys become a contract: renaming a key strands the sign-offs recorded under it, so keys must never change once used. That's the same rule as tag canonical keys.
 - Renaming a grade is not free, even though adding one is. Rows already recorded under the old code would need a data migration (an `UPDATE` of the existing rows) or an alias map in the domain that reads the old code as the new one. British Skydiving has renamed grades before, so this is a real cost rather than a theoretical one. It's still cheaper than a database enum, where the rename needs a migration *and* Postgres makes dropping the old value awkward.
+- A date borrowed from the sign-off jump can only be on or before the real award date, because a licence or grade is issued after the jump that earned it. `licenceOn()` may therefore credit an award a few days early. For opening heights that only matters for the C licence, whose minimum drops to 2,500 ft, and the real date replaces the borrowed one whenever it turns up.
 - No licence recorded is treated as student, so a jumper who hasn't got round to entering their licence sees the strictest currency window until they do. The prompt on Today is what stops that reading as a fault.
 
 ### Neutral
@@ -111,6 +115,7 @@ erDiagram
 - **One `progression_events` table** holding licences, grades and sign-offs together. Flexible, but it mixes three kinds of fact with different uniqueness rules, which would need partial unique indexes and extra checks in code. Rejected for clarity, although it's a reasonable fallback if more kinds of event appear.
 - **Database enums for the codes.** Postgres would reject invalid codes, but every grade rename or addition would need a migration, and Postgres can't easily drop an enum value. Rejected.
 - **A `student` qualification row**, so student status is recorded like any other. It would make "nothing recorded" and "confirmed student" the same shape, but it means storing an award that was never made, with a date nobody has. Rejected in favour of the absence of a row meaning student, with `recordedLicence()` keeping the two cases apart where the UI needs them.
+- **A nullable `awarded_on`** for awards whose date has been lost. It's honest about not knowing, but `licenceOn()` would then have to treat an undated licence as either held since the logbook began, which is lenient about low openings, or never held, which flags pulls that were legal at the time. Neither is safe to guess, so the date stays required and the sign-off jump supplies it. Rejected.
 - **Enforcing prerequisites in the database or the port**, so a grade can't be recorded before the licence it needs. Rejected, because the logbook is a record of what happened, not a gatekeeper. A half-digitised logbook would fail checks that real life passed.
 - **A table of requirements**, with the Operations Manual rules held as rows instead of code. Rejected, because the rules change together with the code that applies them and are reviewed and tested there. Rows in a database would be neither.
 
