@@ -24,7 +24,7 @@ The landing page leads with the next jump number & a single button to log it, si
 
 ### Logging a jump in a few taps
 
-The form in the middle phone above carries over the drop zone, aircraft, heights & canopy from the previous jump, so a typical entry is the jump number & a couple of taps. Common exit heights are a single tap, the delay can be estimated from the heights, & a warning appears straight away if the deploy height is at or below the minimum opening height for your licence.
+The form in the middle phone above carries over the drop zone, aircraft, heights & canopy from the previous jump, along with its discipline & event tags, so a typical entry is the jump number & a couple of taps. Common exit heights are a single tap, the delay can be estimated from the heights, & a warning appears straight away if the deploy height is at or below the minimum opening height for your licence.
 
 ### A logbook that reads like the paper one
 
@@ -71,7 +71,7 @@ The interface is tuned for glare. Every piece of text that matters clears a 7:1 
 
 ## Try it in 2 minutes
 
-You'll need Node.js 24 & pnpm 11, & nothing else for demo mode.
+You'll need Node.js 24 & pnpm 12, & nothing else for demo mode.
 
 ```bash
 git clone https://github.com/JBourton/Skydiving-Logbook-App.git
@@ -94,7 +94,7 @@ To use a real database, remove `DATA_SOURCE` from `.env.local`, then add `DATABA
 | Today, stats & year in review | Built | Currency, rolling totals, heatmap & personal bests |
 | Licence progression & currency | Built | Licence & grades come from sample data until they can be stored |
 | JSON backup | Built | `/api/export` |
-| Tags & per-discipline currency | Partly built | Stored & read through their own repository, with tagging in the jump form next |
+| Tags & per-discipline currency | Built | Tick tags as you log, start from a starter set & manage them in Settings |
 | Gear & per-item history | Designed | Needs an equipment repository |
 | Scanning logbook pages | Designed | Needs OCR & storage adapters, plus a table for uploaded pages |
 | Jump partners & weather (beta) | Designed | Each needs its own port |
@@ -166,7 +166,7 @@ docs/               # architecture, ADRs, diagrams, roadmap & screenshots
 | `pnpm db:generate` | Generates a migration from schema changes |
 | `pnpm db:migrate` | Applies pending migrations |
 
-`pnpm test` runs 69 tests covering the British Skydiving rules, the logbook statistics & the repository contracts, which run against both adapters. Design tokens live in `src/app/globals.css`, & Tailwind's default palette & type scale are cleared so only the tokens can be used. If you're an AI coding assistant, read [AGENTS.md](AGENTS.md) 1st.
+`pnpm test` runs 79 tests covering the British Skydiving rules, the logbook statistics & the repository contracts, which run against both adapters. The starter tags, & which of them carry over to the next jump, live in `src/domain/starter-tags.ts`. Design tokens live in `src/app/globals.css`, & Tailwind's default palette & type scale are cleared so only the tokens can be used. If you're an AI coding assistant, read [AGENTS.md](AGENTS.md) 1st.
 
 ## Licence
 

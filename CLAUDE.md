@@ -19,7 +19,7 @@ Guidance for Claude (Anthropic) when working in this repository, whether via Cla
 - **`Jump` vs `JumpDraft`.** A `Jump` is a committed, validated, persisted record. A `JumpDraft` is OCR output or user form state — partial, possibly invalid. They are distinct types in `src/domain/jump.ts`. Conflating them is the single most common bug.
 - **Repository tests are in-process.** The Drizzle adapters are tested against PGlite (`src/test-support/pglite.ts`); never point tests at Neon. The shared contracts in `src/test-support/repository-contracts.ts` must pass for both the in-memory and Drizzle adapters.
 - **British Skydiving terminology is canonical.** Use the spellings `freefall` (one word), `canopy`, `discipline`, `hop & pop`, `BS A licence` (not "license"). The progression module uses BS terms; do not Americanise.
-- **Tags are user-editable, but a seed set exists.** When testing, do not assume the seed IDs are stable — query by `canonicalKey` (e.g. `'aff-1'`, `'fs-1'`, `'fun-jump'`).
+- **Tags are user-editable, but a starter set exists.** It lives in `src/domain/starter-tags.ts`. When testing, don't assume tag IDs or names are stable — query by `canonicalKey` (e.g. `'fs'`, `'hop-pop'`, `'jm1'`).
 - **The OCR review screen is the trust boundary.** No code path writes a `Jump` to the DB without it having passed through the review screen (or an authenticated server action that explicitly bypasses for manual entry).
 
 ## Tool use guidance

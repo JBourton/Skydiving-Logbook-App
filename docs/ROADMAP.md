@@ -6,7 +6,6 @@ This is the running list of what's left to build, gathered from the frontend rev
 
 - [ ] Decide how progression is stored (licence, grades, sign-offs & their dates), then add the tables in migration 0001
 - [ ] Add a `logbook_pages` table for uploaded pages & make `jumps.ocr_source_id` a real foreign key
-- [ ] Let the jump form pick tags, add a starter tag set & manage tags in Settings (the tag port & adapters are built)
 - [ ] Build an `EquipmentRepository` port & adapters (the tables already exist)
 - [ ] Add jump partners to the jump repository (the table already exists)
 - [ ] Save reviewed scans with 1 multi-row `INSERT` (a `createMany` method), so a review saves all or nothing
@@ -18,7 +17,7 @@ This is the running list of what's left to build, gathered from the frontend rev
 ## Sign-in
 
 - [ ] Write ADR 0002 choosing between Auth.js v5 (still in beta) & Better Auth for Microsoft Entra ID
-- [ ] Implement sign-in, create the `users` row on 1st sign-in & replace `getCurrentUserId()`
+- [ ] Implement sign-in, create the `users` row & add the starter tags on 1st sign-in, then replace `getCurrentUserId()`
 - [ ] Protect routes with `proxy.ts` (Next.js 16's renamed middleware) & the `AUTH_ALLOWED_USER_IDS` allowlist
 
 ## Scanning pages
@@ -63,6 +62,7 @@ This is the running list of what's left to build, gathered from the frontend rev
 
 ## Recently done
 
+- [x] Tags you can use: a picker in the jump form (discipline & event tags carry over), a starter set in `src/domain/starter-tags.ts` & tag management in Settings
 - [x] `TagRepository` port with in-memory & Drizzle adapters, checked by shared contract tests
 - [x] Minimum opening heights confirmed against Operations Manual Section 8, so 3,000 ft for B licence & below & 2,500 ft for C licence & above
 - [x] Architecture diagrams updated for Next.js 16 & the built frontend

@@ -62,7 +62,7 @@ Notable design choices:
 
 - **Every user-owned row has `user_id`.** No exceptions. Today this is enforced by convention, review and the shared repository contract tests; a lint rule is planned once Biome is set up.
 - **`jumps` is append-mostly.** Edits are allowed (handwritten logbooks have errors too), but every jump has `created_at`, `updated_at`, and a soft-delete `archived_at`. Hard deletes are admin-only and out of scope.
-- **`tags` are user-owned.** A canonical seed set is inserted on first login per user, but users can rename, delete, and add freely. Code never references tags by numeric ID; always by `canonical_key` (e.g. `aff-1`, `fs-1`).
+- **`tags` are user-owned.** A starter set, defined with the rule for which tags carry over to the next jump in `src/domain/starter-tags.ts`, is added from Settings today and will be added on first sign-in once auth exists. Users can rename, delete, and add freely. Code never references tags by ID or name; always by `canonical_key` (e.g. `aff-1`, `fs`), which survives a rename.
 - **`jump_partners` references other users by `user_id` if they exist on the platform, otherwise stores a free-text name.** This is how the multi-user-ready model handles the "I jumped with a friend who isn't on the app" case.
 - **Photos are stored in object storage, not the database.** The `jump_photos` table holds R2 keys and metadata; bytes live in R2.
 
