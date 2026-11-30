@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { gradeTargets, licenceRoute, nextLicence, outstandingRequirements, type ProgressionSnapshot } from './progression'
+import { gradeSignOffs, gradeTargets, isGradeCode, isLicenceCode, isSignOffItemKey, licenceRoute, nextLicence, outstandingRequirements, type ProgressionSnapshot } from './progression'
 
 const aLicenceJumper: ProgressionSnapshot = {
   licence: 'A',
@@ -44,5 +44,33 @@ describe('licence progression', () => {
   it('stops after the D licence', () => {
     expect(nextLicence('A')).toBe('B')
     expect(nextLicence('D')).toBeNull()
+  })
+})
+
+describe('sign-off checklists', () => {
+  it('gives every item a key that is unique across every grade, since sign-offs are stored by key', () => {
+    const everyKey = Object.values(gradeSignOffs).flatMap((items) => items.map((item) => item.key))
+    expect(everyKey.length).toBeGreaterThan(0)
+    expect(new Set(everyKey).size).toBe(everyKey.length)
+  })
+
+  it('accepts a key from the right grade & turns down one borrowed from another', () => {
+    expect(isSignOffItemKey('JM1', 'jm1-spotting')).toBe(true)
+    expect(isSignOffItemKey('CT1', 'jm1-spotting')).toBe(false)
+    expect(isSignOffItemKey('JM1', 'jm1-made-this-up')).toBe(false)
+  })
+
+  it('has no checklist for the grades the Operations Manual leaves to the instructor', () => {
+    expect(isSignOffItemKey('FS1', 'fs1-anything')).toBe(false)
+  })
+})
+
+describe('codes crossing into the app', () => {
+  it('knows which codes are licences & which are grades, & turns down student', () => {
+    expect(isLicenceCode('B')).toBe(true)
+    expect(isLicenceCode('student')).toBe(false)
+    expect(isLicenceCode('JM1')).toBe(false)
+    expect(isGradeCode('CT3')).toBe(true)
+    expect(isGradeCode('A')).toBe(false)
   })
 })

@@ -56,30 +56,45 @@ const GRADE_NAMES: Record<GradeCode, string> = {
 // grade 1s that count as the "further Grade 1" for a C licence, i.e. anything beyond the B licence pair
 const FURTHER_GRADE_ONES: readonly GradeCode[] = ['FS1', 'FF1', 'CF1', 'TR1']
 
-/** The sign-off items for the grades on the licence route, paraphrased from Section 2 para 6. */
-export const gradeSignOffs: Partial<Record<GradeCode, readonly string[]>> = {
+export type SignOffItem = {
+  /** what a signed item is stored under, so the wording can be reworded & the tick stays put */
+  key: string
+  label: string
+}
+
+/**
+ * The sign-off items for the grades on the licence route, paraphrased from Section 2 para 6.
+ * Keys are a contract, the same way tag canonical keys are. Reword a label whenever the manual
+ * changes, but never rename a key once it's been used, or the sign-offs recorded under it are stranded.
+ */
+export const gradeSignOffs: Partial<Record<GradeCode, readonly SignOffItem[]>> = {
   JM1: [
-    'Spot correctly from at least 10,000 ft',
-    'Jumpmaster duties brief, including an intro to the Operations Manual',
-    'Flight-line checks brief for A licence jumpers & above',
-    'Ram-air packing, inspection & basic fault-finding brief',
+    { key: 'jm1-spotting', label: 'Spot correctly from at least 10,000 ft' },
+    { key: 'jm1-duties-brief', label: 'Jumpmaster duties brief, including an intro to the Operations Manual' },
+    { key: 'jm1-flight-line-checks', label: 'Flight-line checks brief for A licence jumpers & above' },
+    { key: 'jm1-packing-brief', label: 'Ram-air packing, inspection & basic fault-finding brief' },
   ],
   CT1: [
-    'Correct landing pattern & safe landing on 5 jumps',
-    '5 pre-declared landings inside a 50 m circle',
-    'Stall point, deep brakes & flat turns on 3 jumps',
-    'Rear-riser avoidance turns on 3 jumps',
-    'CT1 written exam',
+    { key: 'ct1-landing-pattern', label: 'Correct landing pattern & safe landing on 5 jumps' },
+    { key: 'ct1-accuracy-50m', label: '5 pre-declared landings inside a 50 m circle' },
+    { key: 'ct1-stall-and-flat-turns', label: 'Stall point, deep brakes & flat turns on 3 jumps' },
+    { key: 'ct1-rear-riser-avoidance', label: 'Rear-riser avoidance turns on 3 jumps' },
+    { key: 'ct1-written-exam', label: 'CT1 written exam' },
   ],
   CT2: [
-    'Toggle stall point, deep brakes & flat turns on 3 jumps',
-    'Rear-riser stall point & riser flight on 3 jumps',
-    'Pattern flown without conflicting with others',
-    '5 pre-declared landings inside a 25 m circle',
-    'Rear-riser avoidance turns on 3 jumps',
-    'Brief on distractions under canopy',
-    'CT2 written exam',
+    { key: 'ct2-toggle-stall', label: 'Toggle stall point, deep brakes & flat turns on 3 jumps' },
+    { key: 'ct2-rear-riser-flight', label: 'Rear-riser stall point & riser flight on 3 jumps' },
+    { key: 'ct2-pattern-without-conflict', label: 'Pattern flown without conflicting with others' },
+    { key: 'ct2-accuracy-25m', label: '5 pre-declared landings inside a 25 m circle' },
+    { key: 'ct2-rear-riser-avoidance', label: 'Rear-riser avoidance turns on 3 jumps' },
+    { key: 'ct2-distractions-brief', label: 'Brief on distractions under canopy' },
+    { key: 'ct2-written-exam', label: 'CT2 written exam' },
   ],
+}
+
+/** Whether a key off a form belongs to that grade's checklist, for checking input at the app boundary. */
+export function isSignOffItemKey(grade: GradeCode, key: string): boolean {
+  return (gradeSignOffs[grade] ?? []).some((item) => item.key === key)
 }
 
 /** Whether a code off a form or an OCR draft is one the domain knows. */

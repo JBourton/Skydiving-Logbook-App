@@ -98,10 +98,10 @@ function SignOffChecklist({ grade, view }: { grade: GradeCode; view: LogbookView
   return (
     <Section title={`${grade} sign-offs`} description={view.previewOnly.isSample ? 'Ticked once an instructor has signed your logbook.' : "Sign-offs can't be recorded yet, so these show as unknown."}>
       <ul className="flex flex-col gap-3">
-        {(gradeSignOffs[grade] ?? []).map((item, index) => (
-          <li key={item} className="grid grid-cols-[1.5rem_1fr] gap-x-2">
-            <RequirementMark met={view.previewOnly.isSample ? signedOff.includes(index) : null} />
-            <span className={signedOff.includes(index) ? 'text-ink-soft' : ''}>{item}</span>
+        {(gradeSignOffs[grade] ?? []).map((item) => (
+          <li key={item.key} className="grid grid-cols-[1.5rem_1fr] gap-x-2">
+            <RequirementMark met={view.previewOnly.isSample ? signedOff.includes(item.key) : null} />
+            <span className={signedOff.includes(item.key) ? 'text-ink-soft' : ''}>{item.label}</span>
           </li>
         ))}
       </ul>
