@@ -1,12 +1,23 @@
 import type { Metadata } from 'next'
 import { cookies } from 'next/headers'
-import { addStarterTagsAction, createTagAction, deleteTagAction, renameTagAction, retireTagsAction, setTagRetiredAction } from '~/app/(app)/settings/actions'
-import { EmptyState, PageHeader, Readout, Section, TextLink } from '~/components/Primitives'
+import {
+  addStarterTagsAction,
+  createTagAction,
+  deleteTagAction,
+  recordQualificationAction,
+  removeQualificationAction,
+  renameTagAction,
+  retireTagsAction,
+  setTagRetiredAction,
+} from '~/app/(app)/settings/actions'
+import { PageHeader, Section, TextLink } from '~/components/Primitives'
 import { ThemeToggle } from '~/components/ThemeToggle'
+import { gradeCodes, gradeNames, isGradeCode, licenceCodes, prerequisiteWarnings } from '~/domain/progression'
+import type { Qualification } from '~/domain/qualification'
 import { missingStarterTags, tagRuleSettings, tagsToSuggestRetiring } from '~/domain/tag-rules'
 import { type Tag, tagCategories } from '~/domain/tag'
-import { pluralise, tagCategoryLabels } from '~/lib/format'
-import { type LogbookView, loadLogbook, tagLastUsedOn } from '~/lib/logbook-view'
+import { formatDate, pluralise, tagCategoryLabels } from '~/lib/format'
+import { type LogbookView, loadLogbook, progressionSnapshotFor, signedOnJumpText, tagLastUsedOn } from '~/lib/logbook-view'
 
 export const metadata: Metadata = { title: 'Settings' }
 
@@ -17,9 +28,9 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>
 export default async function SettingsPage({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams
   const tagStatus = String((Array.isArray(params.tags) ? params.tags[0] : params.tags) ?? '')
+  const licenceStatus = String((Array.isArray(params.licence) ? params.licence[0] : params.licence) ?? '')
   const view = await loadLogbook()
   const theme = (await cookies()).get('theme')?.value === 'dark' ? 'dark' : 'light'
-  const { profile } = view.previewOnly
 
   return (
     <>
@@ -29,18 +40,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Sea
         <ThemeToggle initialTheme={theme} />
       </Section>
 
-      <Section title="Licence & grades" description="Copied from your British Skydiving licence card. Progress & currency are worked out from these.">
-        {profile.licence ? (
-          <Readout
-            items={[
-              { label: 'Licence', value: profile.licence === 'student' ? 'Student' : `${profile.licence} licence` },
-              { label: 'Grades', value: profile.grades.length > 0 ? profile.grades.join(', ') : 'None yet' },
-            ]}
-          />
-        ) : (
-          <EmptyState title="Not recorded yet">The database can hold your licence & grades now, & the form to record them is next on the list.</EmptyState>
-        )}
-      </Section>
+      <LicenceSettings view={view} status={licenceStatus} />
 
       <TagSettings view={view} status={tagStatus} />
 
@@ -66,6 +66,139 @@ export default async function SettingsPage({ searchParams }: { searchParams: Sea
         </p>
       </Section>
     </>
+  )
+}
+
+const licenceProblemMessages: Record<string, string> = {
+  duplicate: 'You already hold that. To correct it, remove it & record it again.',
+  invalid: 'Check the date & jump number, then try again.',
+  'needs-a-date': 'Give the date it was awarded, or the number of the jump it was signed on.',
+  'jump-not-found': "There's no jump with that number in your logbook.",
+  'not-found': "That record doesn't exist any more.",
+}
+
+const licenceDoneMessages: Record<string, string> = {
+  recorded: 'Recorded.',
+  removed: 'Removed. If that was a correction, record it again with the right details.',
+}
+
+function licenceStatusMessage(status: string): { text: string; isProblem: boolean } | null {
+  if (status in licenceProblemMessages) return { text: licenceProblemMessages[status], isProblem: true }
+  if (status in licenceDoneMessages) return { text: licenceDoneMessages[status], isProblem: false }
+  return null
+}
+
+function awardTitle(qualification: Qualification): string {
+  return isGradeCode(qualification.code) ? `${qualification.code}, ${gradeNames[qualification.code]}` : `${qualification.code} licence`
+}
+
+function awardedLine(view: LogbookView, qualification: Qualification): string {
+  const onJump = signedOnJumpText(view, qualification.jumpId)
+  return `Awarded ${formatDate(qualification.awardedOn)}${qualification.awardedBy ? ` by ${qualification.awardedBy}` : ''}${onJump ? ` on ${onJump}` : ''}.`
+}
+
+function LicenceSettings({ view, status }: { view: LogbookView; status: string }) {
+  const message = licenceStatusMessage(status)
+  const snapshot = progressionSnapshotFor(view)
+  const heldCodes = new Set<string>(view.qualifications.map((qualification) => qualification.code))
+  const licencesToRecord = licenceCodes.filter((code) => !heldCodes.has(code))
+  const gradesToRecord = gradeCodes.filter((code) => !heldCodes.has(code))
+
+  return (
+    <Section id="licence" title="Licence & grades" description="Copied from your British Skydiving licence card. Progress & currency are worked out from these.">
+      {message ? (
+        <p role="status" className={`mb-6 rounded-control px-4 py-3 font-bold ${message.isProblem ? 'bg-caution-soft text-caution' : 'bg-haze'}`}>
+          {message.text}
+        </p>
+      ) : null}
+
+      {view.qualifications.length > 0 ? (
+        <ul className="flex max-w-[44rem] flex-col gap-1">
+          {view.qualifications.map((qualification) => (
+            <AwardRow key={qualification.id} view={view} qualification={qualification} missing={prerequisiteWarnings(qualification.code, snapshot).map((requirement) => requirement.label)} />
+          ))}
+        </ul>
+      ) : (
+        <p className="max-w-[44rem] text-ink-soft">Nothing recorded yet, so currency follows student rules, the strictest there are. Record your licence below & Today uses yours instead.</p>
+      )}
+
+      {licencesToRecord.length + gradesToRecord.length > 0 ? (
+        <form action={recordQualificationAction} className="mt-8 grid max-w-[44rem] gap-3 sm:grid-cols-2 sm:items-end">
+          <label>
+            <span className="mb-1.5 block text-meta text-ink-soft">Licence or grade</span>
+            <select name="code" required defaultValue="">
+              <option value="" disabled>
+                Choose one
+              </option>
+              {licencesToRecord.length > 0 ? (
+                <optgroup label="Licences">
+                  {licencesToRecord.map((code) => (
+                    <option key={code} value={code}>
+                      {code} licence
+                    </option>
+                  ))}
+                </optgroup>
+              ) : null}
+              {gradesToRecord.length > 0 ? (
+                <optgroup label="Grades">
+                  {gradesToRecord.map((code) => (
+                    <option key={code} value={code}>
+                      {code}, {gradeNames[code]}
+                    </option>
+                  ))}
+                </optgroup>
+              ) : null}
+            </select>
+          </label>
+          <label>
+            <span className="mb-1.5 block text-meta text-ink-soft">Awarded on</span>
+            <input type="date" name="awardedOn" max={view.today} />
+          </label>
+          <label>
+            <span className="mb-1.5 block text-meta text-ink-soft">Jump it was signed on</span>
+            <input type="number" name="jumpNumber" min={1} inputMode="numeric" />
+          </label>
+          <label>
+            <span className="mb-1.5 block text-meta text-ink-soft">Signed by</span>
+            <input type="text" name="awardedBy" maxLength={80} autoComplete="off" />
+          </label>
+          <p className="text-meta text-ink-soft sm:col-span-2">Lost the date? Leave it empty & give the jump it was signed on, & that jump's date is used.</p>
+          <button type="submit" className="min-h-[3.25rem] rounded-control bg-ink px-6 font-bold text-paper hover:bg-ink-soft sm:justify-self-start">
+            Record
+          </button>
+        </form>
+      ) : null}
+    </Section>
+  )
+}
+
+// prerequisites warn & never block (ADR 0003), so anything the logbook can't see yet is noted quietly
+// under the award instead of stopping it. Corrections are a remove & a fresh record, so that's all the row offers.
+function AwardRow({ view, qualification, missing }: { view: LogbookView; qualification: Qualification; missing: string[] }) {
+  return (
+    <li>
+      <details className="group">
+        <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-4 rounded-control px-2 hover:bg-haze [&::-webkit-details-marker]:hidden">
+          <span>
+            <span className="font-bold">{awardTitle(qualification)}</span>
+            <span className="block text-meta text-ink-soft">{awardedLine(view, qualification)}</span>
+            {missing.length > 0 ? <span className="block text-meta text-ink-soft">Not in your logbook yet: {missing.join(', ')}.</span> : null}
+          </span>
+          <span className="shrink-0 text-meta font-bold text-ink-soft underline decoration-2 underline-offset-4 group-open:no-underline">
+            <span className="group-open:hidden">Edit</span>
+            <span className="hidden group-open:inline">Close</span>
+          </span>
+        </summary>
+        <div className="mt-1 mb-3 flex flex-wrap items-center gap-3 rounded-panel bg-haze p-4">
+          <p className="text-meta">To correct a date or signer, remove it & record it again.</p>
+          <form action={removeQualificationAction.bind(null, qualification.id)}>
+            <button type="submit" className="min-h-[3.25rem] rounded-control bg-warn-soft px-5 font-bold text-warn">
+              Remove
+            </button>
+          </form>
+        </div>
+      </details>
+    </li>
   )
 }
 
