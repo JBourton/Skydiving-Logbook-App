@@ -35,6 +35,8 @@ export type NewJump = {
    * own tags are ignored. On an update, leaving this out keeps the jump's current tags.
    */
   tagIds?: readonly string[]
+  /** Gear used on the jump, saved the same way as `tagIds`, in the same step. */
+  equipmentIds?: readonly string[]
 }
 
 export type JumpDraft = {

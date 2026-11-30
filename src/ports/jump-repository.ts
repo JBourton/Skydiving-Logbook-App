@@ -4,7 +4,7 @@ export interface JumpRepository {
   /**
    * Creates a jump for `userId`. Throws DuplicateJumpNumberError if the user
    * already has a jump with the same jumpNumber, archived or not.
-   * Any `tagIds` are saved in the same step, so the jump & its tags are stored together or not at all.
+   * Any `tagIds` & `equipmentIds` are saved in the same step, so the jump & its links are stored together or not at all.
    */
   create(userId: string, newJump: NewJump): Promise<Jump>
 
@@ -18,7 +18,7 @@ export interface JumpRepository {
    * Replaces a jump's details. Returns the updated jump, or null when no active jump belongs to
    * `userId` under `id`. Throws DuplicateJumpNumberError if the new jumpNumber is already taken.
    * `ocrSourceId` is provenance, so an update never changes it.
-   * Any `tagIds` are saved in the same step, so the jump & its tags are stored together or not at all.
+   * Any `tagIds` & `equipmentIds` are saved in the same step, so the jump & its links are stored together or not at all.
    */
   update(userId: string, id: string, changes: NewJump): Promise<Jump | null>
 

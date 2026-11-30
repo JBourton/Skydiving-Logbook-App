@@ -1,7 +1,10 @@
+import type { EquipmentItem } from '~/domain/equipment'
 import type { Jump } from '~/domain/jump'
 import type { Tag } from '~/domain/tag'
 
 export type JumpTagLink = { jumpId: string; tagId: string }
+
+export type JumpEquipmentLink = { jumpId: string; equipmentId: string }
 
 // the in-memory stand-in for the database: 1 store shared by every in-memory repository, the same
 // way the Drizzle repositories share 1 Postgres. A jump & its tags live in the same place, so they
@@ -10,6 +13,8 @@ export type InMemoryStore = {
   jumps: Jump[]
   tags: Tag[]
   jumpTags: JumpTagLink[]
+  equipment: EquipmentItem[]
+  jumpEquipment: JumpEquipmentLink[]
 }
 
 export function createInMemoryStore(seed: Partial<InMemoryStore> = {}): InMemoryStore {
@@ -17,5 +22,7 @@ export function createInMemoryStore(seed: Partial<InMemoryStore> = {}): InMemory
     jumps: (seed.jumps ?? []).map((jump) => ({ ...jump })),
     tags: (seed.tags ?? []).map((tag) => ({ ...tag })),
     jumpTags: (seed.jumpTags ?? []).map((link) => ({ ...link })),
+    equipment: (seed.equipment ?? []).map((item) => ({ ...item })),
+    jumpEquipment: (seed.jumpEquipment ?? []).map((link) => ({ ...link })),
   }
 }

@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray, isNull, max, notInArray, sql } from 'drizzle-orm'
 import { type Database, isUniqueViolation, isUuid } from '~/adapters/db/postgres'
-import { jumpTags, jumps, tags } from '~/adapters/db/schema'
+import { equipment, jumpEquipment, jumpTags, jumps, tags } from '~/adapters/db/schema'
 import {
   DuplicateJumpNumberError,
   type Jump,
@@ -32,9 +32,14 @@ function jumpColumns(newJump: NewJump) {
   }
 }
 
-// INSERT ... SELECT needs every jump_tags column in table order, created_at included
+// INSERT ... SELECT needs every link-table column in table order, created_at included
 function linkCreatedAt() {
   return sql<Date>`now()`.as('created_at')
+}
+
+// `id IN (...)` that matches nothing for an empty list, instead of being invalid SQL
+function idIn(column: typeof tags.id | typeof equipment.id, ids: readonly string[]) {
+  return ids.length > 0 ? inArray(column, [...ids]) : sql`false`
 }
 
 
@@ -65,29 +70,41 @@ export class DrizzleJumpRepository implements JumpRepository {
   async create(userId: string, newJump: NewJump): Promise<Jump> {
     const values = { userId, ...jumpColumns(newJump), ocrSourceId: newJump.ocrSourceId ?? null }
     const candidateTagIds = (newJump.tagIds ?? []).filter(isUuid)
+    const candidateEquipmentIds = (newJump.equipmentIds ?? []).filter(isUuid)
 
     try {
-      if (candidateTagIds.length === 0) {
+      if (candidateTagIds.length === 0 && candidateEquipmentIds.length === 0) {
         const [row] = await this.db.insert(jumps).values(values).returning()
         if (!row) throw new Error('Jump insert returned no row')
         return toJump(row)
       }
 
-      // 1 statement: insert the jump, then link it to whichever of those tags the user owns. Postgres
-      // runs a statement all-or-nothing, so the jump & its tags are saved together or not at all.
+      // 1 statement: insert the jump, then link it to whichever of those tags & gear the user owns.
+      // Postgres runs a statement all-or-nothing, so the jump & its links are saved together or not at all.
       const insertedJump = this.db.$with('inserted_jump').as(this.db.insert(jumps).values(values).returning())
-      const addedLinks = this.db.$with('added_links').as(
+      const addedTagLinks = this.db.$with('added_tag_links').as(
         this.db
           .insert(jumpTags)
           .select(
             this.db
               .select({ jumpId: insertedJump.id, tagId: tags.id, createdAt: linkCreatedAt() })
               .from(insertedJump)
-              .innerJoin(tags, and(eq(tags.userId, userId), inArray(tags.id, candidateTagIds))),
+              .innerJoin(tags, and(eq(tags.userId, userId), idIn(tags.id, candidateTagIds))),
           )
           .returning({ tagId: jumpTags.tagId }),
       )
-      const [row] = await this.db.with(insertedJump, addedLinks).select().from(insertedJump)
+      const addedEquipmentLinks = this.db.$with('added_equipment_links').as(
+        this.db
+          .insert(jumpEquipment)
+          .select(
+            this.db
+              .select({ jumpId: insertedJump.id, equipmentId: equipment.id, createdAt: linkCreatedAt() })
+              .from(insertedJump)
+              .innerJoin(equipment, and(eq(equipment.userId, userId), idIn(equipment.id, candidateEquipmentIds))),
+          )
+          .returning({ equipmentId: jumpEquipment.equipmentId }),
+      )
+      const [row] = await this.db.with(insertedJump, addedTagLinks, addedEquipmentLinks).select().from(insertedJump)
       if (!row) throw new Error('Jump insert returned no row')
       return toJump(row)
     } catch (createJumpError) {
@@ -130,32 +147,64 @@ export class DrizzleJumpRepository implements JumpRepository {
       .returning()
 
     try {
-      if (changes.tagIds === undefined) {
+      if (changes.tagIds === undefined && changes.equipmentIds === undefined) {
         const [row] = await updateJump
         return row ? toJump(row) : null
       }
 
-      // 1 statement again: update the jump, unlink the tags no longer wanted & link the new ones. The
-      // removals & additions touch different rows, so they can't trip over each other.
-      const candidateTagIds = changes.tagIds.filter(isUuid)
+      // 1 statement again: update the jump, then for tags &/or gear, unlink what's no longer wanted &
+      // link what's new. Removals & additions touch different rows, so they can't trip over each other.
       const updatedJump = this.db.$with('updated_jump').as(updateJump)
-      const wantedTags = this.db
-        .$with('wanted_tags')
-        .as(this.db.select({ id: tags.id }).from(tags).where(and(eq(tags.userId, userId), candidateTagIds.length > 0 ? inArray(tags.id, candidateTagIds) : sql`false`)))
-      const removedLinks = this.db.$with('removed_links').as(
-        this.db
-          .delete(jumpTags)
-          .where(and(inArray(jumpTags.jumpId, this.db.select({ id: updatedJump.id }).from(updatedJump)), notInArray(jumpTags.tagId, this.db.select({ id: wantedTags.id }).from(wantedTags))))
-          .returning({ tagId: jumpTags.tagId }),
-      )
-      const addedLinks = this.db.$with('added_links').as(
-        this.db
-          .insert(jumpTags)
-          .select(this.db.select({ jumpId: updatedJump.id, tagId: wantedTags.id, createdAt: linkCreatedAt() }).from(updatedJump).innerJoin(wantedTags, sql`true`))
-          .onConflictDoNothing()
-          .returning({ tagId: jumpTags.tagId }),
-      )
-      const [row] = await this.db.with(updatedJump, wantedTags, removedLinks, addedLinks).select().from(updatedJump)
+      const updatedJumpId = () => this.db.select({ id: updatedJump.id }).from(updatedJump)
+
+      const tagLinkChanges = (tagIds: readonly string[]) => {
+        const wantedTags = this.db.$with('wanted_tags').as(this.db.select({ id: tags.id }).from(tags).where(and(eq(tags.userId, userId), idIn(tags.id, tagIds.filter(isUuid)))))
+        const removed = this.db.$with('removed_tag_links').as(
+          this.db
+            .delete(jumpTags)
+            .where(and(inArray(jumpTags.jumpId, updatedJumpId()), notInArray(jumpTags.tagId, this.db.select({ id: wantedTags.id }).from(wantedTags))))
+            .returning({ tagId: jumpTags.tagId }),
+        )
+        const added = this.db.$with('added_tag_links').as(
+          this.db
+            .insert(jumpTags)
+            .select(this.db.select({ jumpId: updatedJump.id, tagId: wantedTags.id, createdAt: linkCreatedAt() }).from(updatedJump).innerJoin(wantedTags, sql`true`))
+            .onConflictDoNothing()
+            .returning({ tagId: jumpTags.tagId }),
+        )
+        return [wantedTags, removed, added] as const
+      }
+
+      const equipmentLinkChanges = (equipmentIds: readonly string[]) => {
+        const wantedEquipment = this.db
+          .$with('wanted_equipment')
+          .as(this.db.select({ id: equipment.id }).from(equipment).where(and(eq(equipment.userId, userId), idIn(equipment.id, equipmentIds.filter(isUuid)))))
+        const removed = this.db.$with('removed_equipment_links').as(
+          this.db
+            .delete(jumpEquipment)
+            .where(and(inArray(jumpEquipment.jumpId, updatedJumpId()), notInArray(jumpEquipment.equipmentId, this.db.select({ id: wantedEquipment.id }).from(wantedEquipment))))
+            .returning({ equipmentId: jumpEquipment.equipmentId }),
+        )
+        const added = this.db.$with('added_equipment_links').as(
+          this.db
+            .insert(jumpEquipment)
+            .select(
+              this.db.select({ jumpId: updatedJump.id, equipmentId: wantedEquipment.id, createdAt: linkCreatedAt() }).from(updatedJump).innerJoin(wantedEquipment, sql`true`),
+            )
+            .onConflictDoNothing()
+            .returning({ equipmentId: jumpEquipment.equipmentId }),
+        )
+        return [wantedEquipment, removed, added] as const
+      }
+
+      const [row] = await this.db
+        .with(
+          updatedJump,
+          ...(changes.tagIds === undefined ? [] : tagLinkChanges(changes.tagIds)),
+          ...(changes.equipmentIds === undefined ? [] : equipmentLinkChanges(changes.equipmentIds)),
+        )
+        .select()
+        .from(updatedJump)
       return row ? toJump(row) : null
     } catch (updateJumpError) {
       if (isDuplicateJumpNumberError(updateJumpError)) throw new DuplicateJumpNumberError(userId, changes.jumpNumber)

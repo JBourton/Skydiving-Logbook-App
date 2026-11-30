@@ -32,6 +32,7 @@ export class InMemoryJumpRepository implements JumpRepository {
     // nothing below awaits, so the jump & its tags land together, like the Drizzle adapter's single statement
     this.store.jumps.push(jump)
     if (newJump.tagIds !== undefined) this.replaceTags(userId, jump.id, newJump.tagIds)
+    if (newJump.equipmentIds !== undefined) this.replaceEquipment(userId, jump.id, newJump.equipmentIds)
     return { ...jump }
   }
 
@@ -59,6 +60,7 @@ export class InMemoryJumpRepository implements JumpRepository {
     const updated: Jump = { ...existing, ...jumpFields(changes), updatedAt: new Date() }
     this.store.jumps[index] = updated
     if (changes.tagIds !== undefined) this.replaceTags(userId, id, changes.tagIds)
+    if (changes.equipmentIds !== undefined) this.replaceEquipment(userId, id, changes.equipmentIds)
     return { ...updated }
   }
 
@@ -84,5 +86,11 @@ export class InMemoryJumpRepository implements JumpRepository {
     const ownedTagIds = this.store.tags.filter((tag) => tag.userId === userId && tagIds.includes(tag.id)).map((tag) => tag.id)
     const otherJumpsLinks = this.store.jumpTags.filter((link) => link.jumpId !== jumpId)
     this.store.jumpTags.splice(0, this.store.jumpTags.length, ...otherJumpsLinks, ...ownedTagIds.map((tagId) => ({ jumpId, tagId })))
+  }
+
+  private replaceEquipment(userId: string, jumpId: string, equipmentIds: readonly string[]): void {
+    const ownedIds = this.store.equipment.filter((item) => item.userId === userId && equipmentIds.includes(item.id)).map((item) => item.id)
+    const otherJumpsLinks = this.store.jumpEquipment.filter((link) => link.jumpId !== jumpId)
+    this.store.jumpEquipment.splice(0, this.store.jumpEquipment.length, ...otherJumpsLinks, ...ownedIds.map((equipmentId) => ({ jumpId, equipmentId })))
   }
 }
