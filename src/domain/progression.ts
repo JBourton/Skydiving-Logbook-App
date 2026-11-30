@@ -3,9 +3,20 @@
 // CH/CP grades live under Canopy Training (CT1 to CT4), so CP1 from the original plan is now CT3.
 // Anything a logbook can't prove (sign-offs, written exams) comes back as `met: null`.
 
-export type LicenceLevel = 'student' | 'A' | 'B' | 'C' | 'D'
+// lowest 1st: this is the order every "at least a B licence" check reads
+export const licenceLevels = ['student', 'A', 'B', 'C', 'D'] as const
 
-export type GradeCode = 'JM1' | 'CT1' | 'CT2' | 'CT3' | 'FS1' | 'FF1' | 'CF1' | 'TR1'
+export type LicenceLevel = (typeof licenceLevels)[number]
+
+// the licences that can actually be recorded. `student` isn't one of them, because nobody is
+// awarded it: no licence on record means student (ADR 0003)
+export const licenceCodes = ['A', 'B', 'C', 'D'] as const satisfies readonly LicenceLevel[]
+
+export type LicenceCode = (typeof licenceCodes)[number]
+
+export const gradeCodes = ['JM1', 'CT1', 'CT2', 'CT3', 'FS1', 'FF1', 'CF1', 'TR1'] as const
+
+export type GradeCode = (typeof gradeCodes)[number]
 
 export type ProgressionSnapshot = {
   /** null when the licence hasn't been recorded anywhere yet */
@@ -30,8 +41,6 @@ export type ProgressionTarget = {
   achieved: boolean
   requirements: Requirement[]
 }
-
-const LICENCE_ORDER: readonly LicenceLevel[] = ['student', 'A', 'B', 'C', 'D']
 
 const GRADE_NAMES: Record<GradeCode, string> = {
   JM1: 'Jump Master 1',
@@ -73,14 +82,28 @@ export const gradeSignOffs: Partial<Record<GradeCode, readonly string[]>> = {
   ],
 }
 
+/** Whether a code off a form or an OCR draft is one the domain knows. */
+export function isLicenceCode(code: string): code is LicenceCode {
+  return (licenceCodes as readonly string[]).includes(code)
+}
+
+export function isGradeCode(code: string): code is GradeCode {
+  return (gradeCodes as readonly string[]).includes(code)
+}
+
+/** The highest of the licences given, or null when there are none. */
+export function highestLicence(licences: readonly LicenceLevel[]): LicenceLevel | null {
+  return licences.reduce<LicenceLevel | null>((highest, licence) => (highest === null || licenceLevels.indexOf(licence) > licenceLevels.indexOf(highest) ? licence : highest), null)
+}
+
 export function licenceAtLeast(licence: LicenceLevel | null, minimum: LicenceLevel): boolean | null {
   if (licence === null) return null
-  return LICENCE_ORDER.indexOf(licence) >= LICENCE_ORDER.indexOf(minimum)
+  return licenceLevels.indexOf(licence) >= licenceLevels.indexOf(minimum)
 }
 
 export function nextLicence(licence: LicenceLevel | null): LicenceLevel | null {
   if (licence === null) return null
-  return LICENCE_ORDER[LICENCE_ORDER.indexOf(licence) + 1] ?? null
+  return licenceLevels[licenceLevels.indexOf(licence) + 1] ?? null
 }
 
 function jumpCountRequirement(totalJumps: number, target: number, label = `${target} jumps`): Requirement {
