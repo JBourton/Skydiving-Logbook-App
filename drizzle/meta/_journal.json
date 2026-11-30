@@ -15,6 +15,13 @@
       "when": 1796055793631,
       "tag": "0001_tag_retirement",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796079825564,
+      "tag": "0002_progression_tables",
+      "breakpoints": true
     }
   ]
 }

@@ -45,17 +45,17 @@ This is the ports-and-adapters (a.k.a. hexagonal) pattern. It is the single most
 The relational schema centres on `jumps`, which sits at the heart of a small star:
 
 ```
-                    users
-                      │
-       ┌──────────────┼──────────────┐
-       │              │              │
-   equipment       jumps         drop_zones
-                      │
-       ┌──────────────┼──────────────┐
-       │              │              │
-   jump_tags      jump_partners   jump_photos
-       │
-     tags
+                                     users
+                                       │
+       ┌───────────────┬───────────────┼───────────────┬──────────────┐
+       │               │               │               │              │
+   equipment    qualifications       jumps         sign_offs     drop_zones
+                                       │
+         ┌───────────────────┬─────────┴─────────┬───────────────────┐
+         │                   │                   │                   │
+     jump_tags        jump_equipment       jump_partners        jump_photos
+         │
+       tags
 ```
 
 Notable design choices:
@@ -63,6 +63,7 @@ Notable design choices:
 - **Every user-owned row has `user_id`.** No exceptions. Today this is enforced by convention, review and the shared repository contract tests; a lint rule is planned once Biome is set up.
 - **`jumps` is append-mostly.** Edits are allowed (handwritten logbooks have errors too), but every jump has `created_at`, `updated_at`, and a soft-delete `archived_at`. Hard deletes are admin-only and out of scope.
 - **`tags` are user-owned.** A starter set, defined with the other tag rules (carry-over to the next jump and retirement suggestions) in `src/domain/tag-rules.ts`, is added from Settings today and will be added on first sign-in once auth exists. Users can rename, retire, delete, and add freely; a retired tag (`retired_at` set) is hidden from the jump form but stays on past jumps. Code never references tags by ID or name; always by `canonical_key` (e.g. `aff-1`, `fs`), which survives a rename.
+- **Licences, grades and sign-offs are dated rows.** `qualifications` holds each licence or grade held and `sign_offs` each checklist item an instructor has signed, both with an optional `jump_id` for the jump it was signed on (`ON DELETE SET NULL`, so deleting a jump never deletes an award). Codes are text checked by the domain instead of database enums, so a new grade needs no migration, and `awarded_on` is required, borrowing the sign-off jump's date when the real one is lost. [ADR 0003](adr/0003-progression-tables.md) has the reasoning. Both tables exist from migration 0002, but nothing reads or writes them until the `ProgressionRepository` port lands.
 - **A jump and its links are saved in one statement.** `JumpRepository.create` and `update` write `jump_tags` and `jump_equipment` in the same SQL statement as the jump, using data-modifying CTEs, so Postgres stores all of it or none of it. Neon's HTTP driver can't hold a transaction open, and a single statement doesn't need one. Nothing else writes those link tables, and the in-memory adapters share one store (`src/adapters/memory/store.ts`) for the same reason.
 - **`jump_partners` references other users by `user_id` if they exist on the platform, otherwise stores a free-text name.** This is how the multi-user-ready model handles the "I jumped with a friend who isn't on the app" case.
 - **Photos are stored in object storage, not the database.** The `jump_photos` table holds R2 keys and metadata; bytes live in R2.
