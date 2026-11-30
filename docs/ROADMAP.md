@@ -4,7 +4,7 @@ This is the running list of what's left to build, gathered from the frontend rev
 
 ## Database & ports
 
-- [ ] Decide how progression is stored (licence, grades, sign-offs & their dates), then add the tables in migration 0001
+- [ ] Decide how progression is stored (licence, grades, sign-offs & their dates), then add the tables in the next migration (0002)
 - [ ] Add a `logbook_pages` table for uploaded pages & make `jumps.ocr_source_id` a real foreign key
 - [ ] Build an `EquipmentRepository` port & adapters (the tables already exist)
 - [ ] Add jump partners to the jump repository (the table already exists)
@@ -62,7 +62,10 @@ This is the running list of what's left to build, gathered from the frontend rev
 
 ## Recently done
 
-- [x] Tags you can use: a picker in the jump form (discipline & event tags carry over), a starter set in `src/domain/starter-tags.ts` & tag management in Settings
+- [x] A jump & its tags are saved in 1 SQL statement, so they're stored together or not at all
+- [x] Retiring tags, with a one-tap tidy-up for old progression tags (migration 0001 adds `tags.retired_at`)
+- [x] Zod kept out of the browser bundle
+- [x] Tags you can use: a picker in the jump form (discipline & event tags carry over), a starter set & tag management in Settings
 - [x] `TagRepository` port with in-memory & Drizzle adapters, checked by shared contract tests
 - [x] Minimum opening heights confirmed against Operations Manual Section 8, so 3,000 ft for B licence & below & 2,500 ft for C licence & above
 - [x] Architecture diagrams updated for Next.js 16 & the built frontend

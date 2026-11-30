@@ -44,7 +44,7 @@ These cannot be relaxed without an explicit decision recorded as an ADR:
 |---------|----------|-------|
 | Business entities (Jump, Tag, Equipment) | `src/domain/` | Pure TS, no I/O |
 | Validation rules, currency calculation, progression logic | `src/domain/` | Pure functions |
-| Starter tags & which tags carry over | `src/domain/starter-tags.ts` | Edit the list; Settings offers anything new |
+| Tag rules: starter set, carry-over & retirement | `src/domain/tag-rules.ts` | Edit the settings object; Settings offers anything new |
 | Interface for OCR, storage, auth, DB | `src/ports/` | TS interfaces only |
 | Gemini / R2 / Entra / Drizzle implementations | `src/adapters/` | One file per adapter |
 | Composition root (wiring) | `src/lib/services.ts` | Reads env, picks adapters |
@@ -104,9 +104,11 @@ Never commit if `pnpm typecheck` fails.
 - **Forgetting `userId` on a new query.** Every new query method needs it. A Biome rule to flag missing `userId` is planned; until it exists, check this in review.
 - **Adding a `console.log` "just for now".** Use the logger.
 - **Treating OCR output as truth.** Extracted jumps are always `JumpDraft`, never `Jump`. They become `Jump` only after the human review screen commits them.
-- **Hard-coding tag IDs or names.** Tags are user-editable and can be renamed. Read them by canonical key, never by ID or name. The starter set and the carry-over rule live in `src/domain/starter-tags.ts`.
+- **Hard-coding tag IDs or names.** Tags are user-editable and can be renamed. Read them by canonical key, never by ID or name. Every tag rule (starter set, carry-over, retirement suggestions) lives in `src/domain/tag-rules.ts`.
 - **Reading unbuilt features from anywhere but `getPreviewOnlyData()`.** Gear, partners, weather and OCR drafts have no ports yet. Their sample data comes through that one function so it can be deleted field by field as each port lands.
 - **Using viewport breakpoints for components that live in columns.** Components like `JumpList` respond to their container (`@container` with `@4xl:` variants) so they work in a sidebar and full width alike.
+- **Writing to `jump_tags` outside `JumpRepository`.** A jump's tags are saved with the jump in one statement, by passing `tagIds` to `create` or `update`. Writing the links separately brings back the half-saved jump this design removed.
+- **Importing `src/lib/jump-form.ts` into a client component.** It holds the Zod schema, so the browser would download Zod. Client components take form types and empty states from `src/lib/form-state.ts` instead.
 - **Writing tests that hit the network.** Use the in-memory adapters in `src/adapters/memory/`, or PGlite for the Drizzle contract tests. Never connect to Neon.
 
 ## 7. When to ask, when to act

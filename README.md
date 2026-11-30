@@ -94,7 +94,7 @@ To use a real database, remove `DATA_SOURCE` from `.env.local`, then add `DATABA
 | Today, stats & year in review | Built | Currency, rolling totals, heatmap & personal bests |
 | Licence progression & currency | Built | Licence & grades come from sample data until they can be stored |
 | JSON backup | Built | `/api/export` |
-| Tags & per-discipline currency | Built | Tick tags as you log, start from a starter set & manage them in Settings |
+| Tags & per-discipline currency | Built | Tick tags as you log, start from a starter set, retire old ones & manage them in Settings |
 | Gear & per-item history | Designed | Needs an equipment repository |
 | Scanning logbook pages | Designed | Needs OCR & storage adapters, plus a table for uploaded pages |
 | Jump partners & weather (beta) | Designed | Each needs its own port |
@@ -105,7 +105,7 @@ To use a real database, remove `DATA_SOURCE` from `.env.local`, then add `DATABA
 
 ## How it's built
 
-The app follows a ports-and-adapters architecture, so every external service sits behind an interface & can be replaced by writing a single new adapter. Free tiers & student credits expire, & consequently no provider is allowed to leak past its adapter into the rest of the code. [ADR 0001](docs/adr/0001-ports-and-adapters.md) records the reasoning & [ARCHITECTURE.md](docs/ARCHITECTURE.md) covers the detail.
+The app follows a ports-and-adapters architecture, so every external service sits behind an interface & can be replaced by writing a single new adapter. Free tiers & student credits expire, & consequently no provider is allowed to leak past its adapter into the rest of the code. A jump & its tags are saved in a single SQL statement, so they're stored together or not at all without needing a transaction. [ADR 0001](docs/adr/0001-ports-and-adapters.md) records the reasoning & [ARCHITECTURE.md](docs/ARCHITECTURE.md) covers the detail.
 
 ### System architecture
 
@@ -166,7 +166,7 @@ docs/               # architecture, ADRs, diagrams, roadmap & screenshots
 | `pnpm db:generate` | Generates a migration from schema changes |
 | `pnpm db:migrate` | Applies pending migrations |
 
-`pnpm test` runs 79 tests covering the British Skydiving rules, the logbook statistics & the repository contracts, which run against both adapters. The starter tags, & which of them carry over to the next jump, live in `src/domain/starter-tags.ts`. Design tokens live in `src/app/globals.css`, & Tailwind's default palette & type scale are cleared so only the tokens can be used. If you're an AI coding assistant, read [AGENTS.md](AGENTS.md) 1st.
+`pnpm test` runs 84 tests covering the British Skydiving rules, the logbook statistics & the repository contracts, which run against both adapters. Every tag rule, from the starter set to which tags carry over to the next jump & which old ones to suggest retiring, lives in `src/domain/tag-rules.ts`. Design tokens live in `src/app/globals.css`, & Tailwind's default palette & type scale are cleared so only the tokens can be used. If you're an AI coding assistant, read [AGENTS.md](AGENTS.md) 1st.
 
 ## Licence
 
