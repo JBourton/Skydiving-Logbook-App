@@ -18,4 +18,13 @@ export interface TagRepository {
    * false, changing nothing, when the jump isn't one of the user's active jumps.
    */
   setJumpTags(userId: string, jumpId: string, tagIds: readonly string[]): Promise<boolean>
+
+  /**
+   * Renames a tag, keeping its id & canonical key. Returns null when the tag isn't the user's, &
+   * throws DuplicateTagNameError when the user already has another tag with that name.
+   */
+  rename(userId: string, tagId: string, name: string): Promise<Tag | null>
+
+  /** Deletes a tag & takes it off every jump. Returns false when the tag isn't the user's. */
+  remove(userId: string, tagId: string): Promise<boolean>
 }

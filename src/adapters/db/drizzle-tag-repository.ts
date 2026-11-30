@@ -70,4 +70,22 @@ export class DrizzleTagRepository implements TagRepository {
       .where(and(eq(jumpTags.jumpId, jumpId), ownedTagIds.length > 0 ? notInArray(jumpTags.tagId, ownedTagIds) : undefined))
     return true
   }
+
+  async rename(userId: string, tagId: string, name: string): Promise<Tag | null> {
+    if (!isUuid(tagId)) return null
+    try {
+      const [row] = await this.db.update(tags).set({ name }).where(and(eq(tags.userId, userId), eq(tags.id, tagId))).returning()
+      return row ? toTag(row) : null
+    } catch (renameTagError) {
+      if (isUniqueViolation(renameTagError, 'tags_user_name_unique')) throw new DuplicateTagNameError(userId, name)
+      throw renameTagError
+    }
+  }
+
+  async remove(userId: string, tagId: string): Promise<boolean> {
+    if (!isUuid(tagId)) return false
+    // the jump_tags rows go too, through the foreign key's ON DELETE CASCADE
+    const removed = await this.db.delete(tags).where(and(eq(tags.userId, userId), eq(tags.id, tagId))).returning({ id: tags.id })
+    return removed.length > 0
+  }
 }

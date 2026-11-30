@@ -348,5 +348,41 @@ export function runTagRepositoryContract(name: string, createHarness: () => Prom
       expect(await harness.tags.setJumpTags(userId, jump.id, [ownTag.id])).toBe(false)
       expect((await harness.tags.tagsByJump(userId)).size).toBe(0)
     })
+
+    it('renames a tag, keeping its id & key, but not onto a name already taken', async () => {
+      const userId = await harness.createUser()
+      const formation = await harness.tags.create(userId, { name: 'Formation', category: 'discipline', canonicalKey: 'fs' })
+      await harness.tags.create(userId, { name: 'Solo', category: 'discipline' })
+
+      expect(await harness.tags.rename(userId, formation.id, 'FS')).toMatchObject({ id: formation.id, name: 'FS', canonicalKey: 'fs' })
+      await expect(harness.tags.rename(userId, formation.id, 'Solo')).rejects.toBeInstanceOf(DuplicateTagNameError)
+      expect((await harness.tags.listByUser(userId)).map((tag) => tag.name)).toEqual(['FS', 'Solo'])
+    })
+
+    it("won't rename or remove someone else's tag", async () => {
+      const userId = await harness.createUser()
+      const otherUserId = await harness.createUser()
+      const ownTag = await harness.tags.create(userId, { name: 'Solo', category: 'discipline' })
+
+      expect(await harness.tags.rename(otherUserId, ownTag.id, 'Mine now')).toBeNull()
+      expect(await harness.tags.remove(otherUserId, ownTag.id)).toBe(false)
+      expect(await harness.tags.remove(userId, 'not-a-tag-id')).toBe(false)
+      expect((await harness.tags.listByUser(userId)).map((tag) => tag.name)).toEqual(['Solo'])
+    })
+
+    it('takes a removed tag off every jump', async () => {
+      const userId = await harness.createUser()
+      const firstJump = await harness.jumps.create(userId, { jumpNumber: 1, date: '2026-05-01' })
+      const secondJump = await harness.jumps.create(userId, { jumpNumber: 2, date: '2026-05-01' })
+      const solo = await harness.tags.create(userId, { name: 'Solo', category: 'discipline' })
+      const boogie = await harness.tags.create(userId, { name: 'Boogie', category: 'event_type' })
+      await harness.tags.setJumpTags(userId, firstJump.id, [solo.id, boogie.id])
+      await harness.tags.setJumpTags(userId, secondJump.id, [boogie.id])
+
+      expect(await harness.tags.remove(userId, boogie.id)).toBe(true)
+      const tagsByJump = await harness.tags.tagsByJump(userId)
+      expect(tagsByJump.get(firstJump.id)?.map((tag) => tag.name)).toEqual(['Solo'])
+      expect(tagsByJump.has(secondJump.id)).toBe(false)
+    })
   })
 }

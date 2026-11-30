@@ -50,4 +50,23 @@ export class InMemoryTagRepository implements TagRepository {
     this.links.splice(0, this.links.length, ...otherJumpsLinks, ...ownedTagIds.map((tagId) => ({ jumpId, tagId })))
     return true
   }
+
+  async rename(userId: string, tagId: string, name: string): Promise<Tag | null> {
+    const tag = this.tags.find((candidate) => candidate.userId === userId && candidate.id === tagId)
+    if (!tag) return null
+    if (this.tags.some((other) => other.userId === userId && other.id !== tagId && other.name === name)) throw new DuplicateTagNameError(userId, name)
+
+    tag.name = name
+    return { ...tag }
+  }
+
+  async remove(userId: string, tagId: string): Promise<boolean> {
+    const index = this.tags.findIndex((tag) => tag.userId === userId && tag.id === tagId)
+    if (index === -1) return false
+
+    this.tags.splice(index, 1)
+    // the same tidy-up Postgres does through the foreign key's ON DELETE CASCADE
+    this.links.splice(0, this.links.length, ...this.links.filter((link) => link.tagId !== tagId))
+    return true
+  }
 }
