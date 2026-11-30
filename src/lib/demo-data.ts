@@ -22,8 +22,8 @@ export type WeatherSnapshot = { windKnots: number; gustKnots: number; cloudBaseF
 export type ProgressionProfile = {
   licence: LicenceLevel | null
   grades: GradeCode[]
-  /** indexes into `gradeSignOffs[grade]` that an instructor has signed */
-  signOffsDone: Partial<Record<GradeCode, number[]>>
+  /** keys from `gradeSignOffs[grade]` that an instructor has signed */
+  signOffsDone: Partial<Record<GradeCode, string[]>>
 }
 
 export type PreviewOnlyData = {
@@ -331,7 +331,7 @@ export function buildDemoLogbook(today: string): {
     jumpEquipment: demoGear(jumps).links,
     previewOnly: {
       isSample: true,
-      profile: { licence: 'A', grades: ['FS1', 'CT1'], signOffsDone: { JM1: [2] } },
+      profile: { licence: 'A', grades: ['FS1', 'CT1'], signOffsDone: { JM1: ['jm1-flight-line-checks'] } },
       partnersByJumpId: new Map(generated.filter((entry) => entry.partners.length > 0).map((entry) => [entry.jump.id, entry.partners])),
       weatherByJumpId: new Map(generated.map((entry) => [entry.jump.id, entry.weather])),
       importSample: { pageLabel: 'Logbook page 11', drafts: demoImportDrafts(lastJump) },

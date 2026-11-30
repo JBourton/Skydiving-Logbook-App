@@ -3,9 +3,20 @@
 // CH/CP grades live under Canopy Training (CT1 to CT4), so CP1 from the original plan is now CT3.
 // Anything a logbook can't prove (sign-offs, written exams) comes back as `met: null`.
 
-export type LicenceLevel = 'student' | 'A' | 'B' | 'C' | 'D'
+// lowest 1st: this is the order every "at least a B licence" check reads
+export const licenceLevels = ['student', 'A', 'B', 'C', 'D'] as const
 
-export type GradeCode = 'JM1' | 'CT1' | 'CT2' | 'CT3' | 'FS1' | 'FF1' | 'CF1' | 'TR1'
+export type LicenceLevel = (typeof licenceLevels)[number]
+
+// the licences that can actually be recorded. `student` isn't one of them, because nobody is
+// awarded it: no licence on record means student (ADR 0003)
+export const licenceCodes = ['A', 'B', 'C', 'D'] as const satisfies readonly LicenceLevel[]
+
+export type LicenceCode = (typeof licenceCodes)[number]
+
+export const gradeCodes = ['JM1', 'CT1', 'CT2', 'CT3', 'FS1', 'FF1', 'CF1', 'TR1'] as const
+
+export type GradeCode = (typeof gradeCodes)[number]
 
 export type ProgressionSnapshot = {
   /** null when the licence hasn't been recorded anywhere yet */
@@ -31,8 +42,6 @@ export type ProgressionTarget = {
   requirements: Requirement[]
 }
 
-const LICENCE_ORDER: readonly LicenceLevel[] = ['student', 'A', 'B', 'C', 'D']
-
 const GRADE_NAMES: Record<GradeCode, string> = {
   JM1: 'Jump Master 1',
   CT1: 'Canopy Training 1',
@@ -47,40 +56,69 @@ const GRADE_NAMES: Record<GradeCode, string> = {
 // grade 1s that count as the "further Grade 1" for a C licence, i.e. anything beyond the B licence pair
 const FURTHER_GRADE_ONES: readonly GradeCode[] = ['FS1', 'FF1', 'CF1', 'TR1']
 
-/** The sign-off items for the grades on the licence route, paraphrased from Section 2 para 6. */
-export const gradeSignOffs: Partial<Record<GradeCode, readonly string[]>> = {
+export type SignOffItem = {
+  /** what a signed item is stored under, so the wording can be reworded & the tick stays put */
+  key: string
+  label: string
+}
+
+/**
+ * The sign-off items for the grades on the licence route, paraphrased from Section 2 para 6.
+ * Keys are a contract, the same way tag canonical keys are. Reword a label whenever the manual
+ * changes, but never rename a key once it's been used, or the sign-offs recorded under it are stranded.
+ */
+export const gradeSignOffs: Partial<Record<GradeCode, readonly SignOffItem[]>> = {
   JM1: [
-    'Spot correctly from at least 10,000 ft',
-    'Jumpmaster duties brief, including an intro to the Operations Manual',
-    'Flight-line checks brief for A licence jumpers & above',
-    'Ram-air packing, inspection & basic fault-finding brief',
+    { key: 'jm1-spotting', label: 'Spot correctly from at least 10,000 ft' },
+    { key: 'jm1-duties-brief', label: 'Jumpmaster duties brief, including an intro to the Operations Manual' },
+    { key: 'jm1-flight-line-checks', label: 'Flight-line checks brief for A licence jumpers & above' },
+    { key: 'jm1-packing-brief', label: 'Ram-air packing, inspection & basic fault-finding brief' },
   ],
   CT1: [
-    'Correct landing pattern & safe landing on 5 jumps',
-    '5 pre-declared landings inside a 50 m circle',
-    'Stall point, deep brakes & flat turns on 3 jumps',
-    'Rear-riser avoidance turns on 3 jumps',
-    'CT1 written exam',
+    { key: 'ct1-landing-pattern', label: 'Correct landing pattern & safe landing on 5 jumps' },
+    { key: 'ct1-accuracy-50m', label: '5 pre-declared landings inside a 50 m circle' },
+    { key: 'ct1-stall-and-flat-turns', label: 'Stall point, deep brakes & flat turns on 3 jumps' },
+    { key: 'ct1-rear-riser-avoidance', label: 'Rear-riser avoidance turns on 3 jumps' },
+    { key: 'ct1-written-exam', label: 'CT1 written exam' },
   ],
   CT2: [
-    'Toggle stall point, deep brakes & flat turns on 3 jumps',
-    'Rear-riser stall point & riser flight on 3 jumps',
-    'Pattern flown without conflicting with others',
-    '5 pre-declared landings inside a 25 m circle',
-    'Rear-riser avoidance turns on 3 jumps',
-    'Brief on distractions under canopy',
-    'CT2 written exam',
+    { key: 'ct2-toggle-stall', label: 'Toggle stall point, deep brakes & flat turns on 3 jumps' },
+    { key: 'ct2-rear-riser-flight', label: 'Rear-riser stall point & riser flight on 3 jumps' },
+    { key: 'ct2-pattern-without-conflict', label: 'Pattern flown without conflicting with others' },
+    { key: 'ct2-accuracy-25m', label: '5 pre-declared landings inside a 25 m circle' },
+    { key: 'ct2-rear-riser-avoidance', label: 'Rear-riser avoidance turns on 3 jumps' },
+    { key: 'ct2-distractions-brief', label: 'Brief on distractions under canopy' },
+    { key: 'ct2-written-exam', label: 'CT2 written exam' },
   ],
+}
+
+/** Whether a key off a form belongs to that grade's checklist, for checking input at the app boundary. */
+export function isSignOffItemKey(grade: GradeCode, key: string): boolean {
+  return (gradeSignOffs[grade] ?? []).some((item) => item.key === key)
+}
+
+/** Whether a code off a form or an OCR draft is one the domain knows. */
+export function isLicenceCode(code: string): code is LicenceCode {
+  return (licenceCodes as readonly string[]).includes(code)
+}
+
+export function isGradeCode(code: string): code is GradeCode {
+  return (gradeCodes as readonly string[]).includes(code)
+}
+
+/** The highest of the licences given, or null when there are none. */
+export function highestLicence(licences: readonly LicenceLevel[]): LicenceLevel | null {
+  return licences.reduce<LicenceLevel | null>((highest, licence) => (highest === null || licenceLevels.indexOf(licence) > licenceLevels.indexOf(highest) ? licence : highest), null)
 }
 
 export function licenceAtLeast(licence: LicenceLevel | null, minimum: LicenceLevel): boolean | null {
   if (licence === null) return null
-  return LICENCE_ORDER.indexOf(licence) >= LICENCE_ORDER.indexOf(minimum)
+  return licenceLevels.indexOf(licence) >= licenceLevels.indexOf(minimum)
 }
 
 export function nextLicence(licence: LicenceLevel | null): LicenceLevel | null {
   if (licence === null) return null
-  return LICENCE_ORDER[LICENCE_ORDER.indexOf(licence) + 1] ?? null
+  return licenceLevels[licenceLevels.indexOf(licence) + 1] ?? null
 }
 
 function jumpCountRequirement(totalJumps: number, target: number, label = `${target} jumps`): Requirement {
@@ -172,4 +210,15 @@ export function gradeTargets(snapshot: ProgressionSnapshot): ProgressionTarget[]
 /** Unmet or unknown requirements, in route order, for "what's left" summaries. */
 export function outstandingRequirements(target: ProgressionTarget): Requirement[] {
   return target.requirements.filter((requirement) => requirement.met !== true)
+}
+
+/**
+ * What the logbook can already see is missing for a licence or grade about to be recorded.
+ * These only ever warn & never block (ADR 0003). The instructor who signed the card is the
+ * authority, & a half-digitised logbook is often behind them, so the app says what looks odd &
+ * records it anyway. Requirements it can't judge for itself stay quiet instead of crying wolf.
+ */
+export function prerequisiteWarnings(code: LicenceCode | GradeCode, snapshot: ProgressionSnapshot): Requirement[] {
+  const target = [...licenceRoute(snapshot), ...gradeTargets(snapshot)].find((candidate) => candidate.code === code)
+  return (target?.requirements ?? []).filter((requirement) => requirement.met === false)
 }

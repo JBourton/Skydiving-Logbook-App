@@ -4,13 +4,14 @@ This is the running list of what's left to build, gathered from the frontend rev
 
 ## Database & ports
 
-- [ ] Review ADR 0003 (proposed), then build it: migration 0002 for `qualifications` & `sign_offs`, a `ProgressionRepository`, & the Settings form for licence & grades
+- [ ] Finish ADR 0003 (accepted, domain built): migration 0002 for `qualifications` & `sign_offs`, a `ProgressionRepository` with both adapters, the Settings form for licence & grades, & tick boxes on the Progress sign-off checklists
+- [ ] Show a prompt to record your licence on Today, so no licence on record reads as "not told us yet" instead of a red lapsed-currency warning
 - [ ] Add a `logbook_pages` table for uploaded pages & make `jumps.ocr_source_id` a real foreign key
 - [ ] Add jump partners to the jump repository (the table already exists)
 - [ ] Save reviewed scans with 1 multi-row `INSERT` (a `createMany` method), so a review saves all or nothing
 - [ ] Seed the `drop_zones` catalogue with UK drop zones & their coordinates, & add a way to add a missing one
 - [ ] Recreate & commit the seed & smoke-test scripts, which never made it into the repo
-- [ ] Judge deploy warnings by the licence held at the time of each jump, once progression has dates
+- [ ] Judge deploy warnings by the licence held on each jump's date with `licenceOn()`, instead of 1 licence for the whole logbook through `licenceForRules()`
 - [ ] Replace each `getPreviewOnlyData()` field as its port lands, then delete the function
 
 ## Sign-in
@@ -47,7 +48,6 @@ This is the running list of what's left to build, gathered from the frontend rev
 ## Docs & housekeeping
 
 - [ ] Re-upload README, ARCHITECTURE, AGENTS, CLAUDE & this file to the Claude Project whenever they change
-- [ ] Write ADR 0003 for the schema additions
 - [ ] Move logbook filtering into SQL if the logbook outgrows filtering in memory
 - [ ] Add shadcn/ui only when a primitive needs it, such as a searchable drop-zone picker
 
@@ -61,7 +61,8 @@ This is the running list of what's left to build, gathered from the frontend rev
 
 ## Recently done
 
-- [x] ADR 0003 drafted: licences, grades & sign-offs stored as dated rows in 2 new tables
+- [x] ADR 0003 accepted: licences, grades & sign-offs stored as dated rows in 2 new tables, with no `student` row, prerequisites that warn instead of blocking & sign-offs stored under stable keys
+- [x] The progression domain: `Qualification` & `SignOff` types, `recordedLicence()`, `currentLicence()` & `licenceOn(date)`, keyed sign-off checklists & prerequisite warnings
 - [x] Gear: an `EquipmentRepository` with both adapters, the Gear pages on real data & a gear picker in the jump form, where your last jump's kit carries over
 - [x] A jump & its tags are saved in 1 SQL statement, so they're stored together or not at all
 - [x] Retiring tags, with a one-tap tidy-up for old progression tags (migration 0001 adds `tags.retired_at`)

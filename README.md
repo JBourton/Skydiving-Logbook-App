@@ -166,7 +166,7 @@ docs/               # architecture, ADRs, diagrams, roadmap & screenshots
 | `pnpm db:generate` | Generates a migration from schema changes |
 | `pnpm db:migrate` | Applies pending migrations |
 
-`pnpm test` runs 103 tests covering the British Skydiving rules, the logbook statistics & the repository contracts, which run against both adapters. Every tag rule, from the starter set to which tags carry over to the next jump & which old ones to suggest retiring, lives in `src/domain/tag-rules.ts`. Design tokens live in `src/app/globals.css`, & Tailwind's default palette & type scale are cleared so only the tokens can be used. If you're an AI coding assistant, read [AGENTS.md](AGENTS.md) 1st.
+`pnpm test` runs 120 tests covering the British Skydiving rules, the logbook statistics & the repository contracts, which run against both adapters. Every tag rule, from the starter set to which tags carry over to the next jump & which old ones to suggest retiring, lives in `src/domain/tag-rules.ts`. Design tokens live in `src/app/globals.css`, & Tailwind's default palette & type scale are cleared so only the tokens can be used. If you're an AI coding assistant, read [AGENTS.md](AGENTS.md) 1st.
 
 ## Licence
 
