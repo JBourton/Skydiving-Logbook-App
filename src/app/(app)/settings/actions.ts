@@ -2,13 +2,15 @@
 
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
+import { DuplicateQualificationError, signedOnFrom } from '~/domain/qualification'
 import { missingStarterTags } from '~/domain/tag-rules'
 import { DuplicateTagNameError, type Tag } from '~/domain/tag'
 import { getCurrentUserId } from '~/lib/current-user'
+import { parseAwardForm } from '~/lib/progression-form'
 import { getServices } from '~/lib/services'
 import { parseNewTag, parseTagName } from '~/lib/tag-form'
 
-// server actions for the tags section of /settings. Each finishes by sending you back to the section
+// server actions for the tags & licence sections of /settings. Each finishes by sending you back to the section
 // with a short status code, which the page turns into a sentence.
 
 function backToTags(status: string): never {
@@ -83,4 +85,37 @@ export async function deleteTagAction(tagId: string): Promise<void> {
   const userId = await getCurrentUserId()
   const removed = await getServices().tagRepository.remove(userId, tagId)
   backToTags(removed ? 'deleted' : 'not-found')
+}
+
+// ─── licence & grades ────────────────────────────────────────────────────────
+
+function backToLicence(status: string): never {
+  revalidatePath('/', 'layout')
+  redirect(`/settings?licence=${status}#licence`)
+}
+
+// prerequisites only warn (ADR 0003), so nothing here checks them: the page notes anything the logbook
+// doesn't show yet next to the award. A duplicate is the 1 thing refused, because it's a data problem.
+export async function recordQualificationAction(formData: FormData): Promise<void> {
+  const userId = await getCurrentUserId()
+  const form = parseAwardForm(Object.fromEntries(formData))
+  if (!form) backToLicence('invalid')
+
+  const { jumpRepository, progressionRepository } = getServices()
+  const signedOn = signedOnFrom(form.awardedOn, form.jumpNumber, await jumpRepository.listByUser(userId))
+  if (typeof signedOn === 'string') backToLicence(signedOn)
+
+  try {
+    await progressionRepository.recordQualification(userId, { code: form.code, awardedOn: signedOn.date, awardedBy: form.awardedBy, jumpId: signedOn.jumpId })
+  } catch (recordQualificationError) {
+    if (recordQualificationError instanceof DuplicateQualificationError) backToLicence('duplicate')
+    throw recordQualificationError
+  }
+  backToLicence('recorded')
+}
+
+export async function removeQualificationAction(qualificationId: string): Promise<void> {
+  const userId = await getCurrentUserId()
+  const removed = await getServices().progressionRepository.removeQualification(userId, qualificationId)
+  backToLicence(removed ? 'removed' : 'not-found')
 }

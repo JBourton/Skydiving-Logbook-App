@@ -7,9 +7,10 @@ import { daysBetween } from '~/domain/calendar-date'
 import { currencySettings, currencyStatus, disciplineRecency } from '~/domain/currency'
 import { jumpsOnThisDay, jumpsPerDay, lastJumpDate, personalBests, rollingTotals, totalFreefallSeconds } from '~/domain/logbook-insights'
 import { licenceRoute } from '~/domain/progression'
+import { recordedLicence } from '~/domain/qualification'
 import { equipmentKindLabels, formatDate, formatDaysAgo, formatDuration, formatFeet, formatLongDate, pluralise } from '~/lib/format'
 import { equipmentName } from '~/domain/equipment'
-import { equipmentUsage, type LogbookView, lastJumpDateByDiscipline, loadLogbook, minimumOpeningFtFor, progressionSnapshotFor, totalJumpCount } from '~/lib/logbook-view'
+import { equipmentUsage, type LogbookView, lastJumpDateByDiscipline, licenceForRules, loadLogbook, minimumOpeningFtFor, progressionSnapshotFor, totalJumpCount } from '~/lib/logbook-view'
 import { getServices } from '~/lib/services'
 
 const todaySettings = {
@@ -153,25 +154,30 @@ function CurrencySummary({ view }: { view: LogbookView }) {
   const lastJump = view.jumps.at(-1)
   if (lastDate === null || lastJump === undefined) return null
 
-  const licence = view.previewOnly.profile.licence
+  // with nothing recorded the strictest rules, student ones, apply (ADR 0003). That's "not told us yet"
+  // rather than a safety problem though, so it gets a prompt instead of the red lapsed panel
+  const isLicenceRecorded = recordedLicence(view.qualifications) !== null
+  const licence = licenceForRules(view)
   const where = view.dropZoneName(lastJump.dropZoneId)
   const lastJumpLine = `Last jumped ${formatDaysAgo(daysBetween(lastDate, view.today))}${where ? ` at ${where}` : ''}.`
   const disciplines = disciplineRecency(lastJumpDateByDiscipline(view), view.today)
-
-  if (licence === null) {
-    return (
-      <div>
-        <p className="text-title font-bold">{lastJumpLine}</p>
-        <p className="mt-1 text-meta text-ink-soft">
-          Record your licence in <TextLink href="/settings">Settings</TextLink> to see how long you stay current.
-        </p>
-      </div>
-    )
-  }
+  const noLicencePrompt = (
+    <>
+      No licence recorded, so student rules apply. Got your A? Add it in <TextLink href="/settings#licence">Settings</TextLink>.
+    </>
+  )
 
   const status = currencyStatus(lastDate, licence, view.today)
   const firstStep = currencySettings[licence][0]
   if (status.state === 'lapsed') {
+    if (!isLicenceRecorded) {
+      return (
+        <div>
+          <p className="text-title font-bold">{lastJumpLine}</p>
+          <p className="mt-1 text-meta text-ink-soft">{noLicencePrompt}</p>
+        </div>
+      )
+    }
     return (
       <div className="rounded-panel bg-warn-soft px-5 py-4">
         <p className="text-title font-bold text-warn">{status.consequence}</p>
@@ -194,7 +200,8 @@ function CurrencySummary({ view }: { view: LogbookView }) {
         <div className={`h-2.5 rounded-full ${isNudge ? 'bg-caution' : 'bg-ink'}`} style={{ width: `${Math.max(3, (status.daysLeft / status.windowDays) * 100)}%` }} />
       </div>
       <p className="mt-3 text-meta text-ink-soft">
-        {lastJumpLine} On an {licence} licence, after {firstStep.afterMonths} months away: {firstStep.consequence.toLowerCase()}.
+        {lastJumpLine}{' '}
+        {isLicenceRecorded ? `On ${licence === 'A' ? 'an' : 'a'} ${licence} licence, after ${firstStep.afterMonths} months away: ${firstStep.consequence.toLowerCase()}.` : noLicencePrompt}
       </p>
       {disciplines.length > 0 ? (
         <dl className="mt-5 flex flex-wrap gap-x-8 gap-y-2">
@@ -211,7 +218,7 @@ function CurrencySummary({ view }: { view: LogbookView }) {
 }
 
 function NextLicence({ view }: { view: LogbookView }) {
-  if (view.previewOnly.profile.licence === null) {
+  if (recordedLicence(view.qualifications) === null) {
     return (
       <Section title="Your next licence">
         <p className="text-ink-soft">

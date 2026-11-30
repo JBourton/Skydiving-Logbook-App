@@ -1,10 +1,12 @@
 import type { Metadata } from 'next'
+import { recordSignOffAction, removeSignOffAction } from '~/app/(app)/progress/actions'
 import { EmptyState, PageHeader, Section, TextLink } from '~/components/Primitives'
 import { ProgressRoute, RequirementMark } from '~/components/ProgressRoute'
 import { type GradeCode, gradeSignOffs, gradeTargets, licenceRoute, outstandingRequirements } from '~/domain/progression'
+import type { SignOff } from '~/domain/qualification'
 import { tally, totalFreefallSeconds } from '~/domain/logbook-insights'
-import { formatDuration, pluralise } from '~/lib/format'
-import { type LogbookView, loadLogbook, progressionSnapshotFor, totalJumpCount } from '~/lib/logbook-view'
+import { formatDate, formatDuration, pluralise } from '~/lib/format'
+import { type LogbookView, loadLogbook, progressionSnapshotFor, signedOnJumpText, totalJumpCount } from '~/lib/logbook-view'
 
 export const metadata: Metadata = { title: 'Progress' }
 
@@ -16,7 +18,11 @@ const milestoneSettings = {
   dropZones: [3, 5, 10, 20],
 }
 
-export default async function ProgressPage() {
+type SearchParams = Promise<Record<string, string | string[] | undefined>>
+
+export default async function ProgressPage({ searchParams }: { searchParams: SearchParams }) {
+  const params = await searchParams
+  const signOffMessage = signOffStatusMessage(String((Array.isArray(params.signoff) ? params.signoff[0] : params.signoff) ?? ''))
   const view = await loadLogbook()
   const snapshot = progressionSnapshotFor(view)
   const route = licenceRoute(snapshot)
@@ -44,9 +50,16 @@ export default async function ProgressPage() {
           <Section title="Your route">
             <ProgressRoute route={route} />
           </Section>
-          {gradesNeedingSignOff.map((grade) => (
-            <SignOffChecklist key={grade} grade={grade} view={view} />
-          ))}
+          <div id="sign-offs">
+            {signOffMessage ? (
+              <p role="status" className={`mb-6 rounded-control px-4 py-3 font-bold ${signOffMessage.isProblem ? 'bg-caution-soft text-caution' : 'bg-haze'}`}>
+                {signOffMessage.text}
+              </p>
+            ) : null}
+            {gradesNeedingSignOff.map((grade) => (
+              <SignOffChecklist key={grade} grade={grade} view={view} />
+            ))}
+          </div>
         </div>
         <div>
           <Section title="Discipline grades" description="The stamps in your licence. Each is signed off by an Advanced Instructor once you've trained.">
@@ -93,17 +106,85 @@ export default async function ProgressPage() {
   )
 }
 
+const signOffProblemMessages: Record<string, string> = {
+  duplicate: 'That item is already signed off.',
+  invalid: 'Check the date & jump number, then try again.',
+  'needs-a-date': 'Give the date it was signed, or the number of the jump it was signed on.',
+  'jump-not-found': "There's no jump with that number in your logbook.",
+  'not-found': "That sign-off doesn't exist any more.",
+}
+
+const signOffDoneMessages: Record<string, string> = {
+  recorded: 'Signed off.',
+  removed: 'Sign-off removed.',
+}
+
+// the actions send back a short code instead of a sentence, so nobody can put made-up text on this page via the URL
+function signOffStatusMessage(status: string): { text: string; isProblem: boolean } | null {
+  if (status in signOffProblemMessages) return { text: signOffProblemMessages[status], isProblem: true }
+  if (status in signOffDoneMessages) return { text: signOffDoneMessages[status], isProblem: false }
+  return null
+}
+
+function signedLine(view: LogbookView, signOff: SignOff): string {
+  const onJump = signedOnJumpText(view, signOff.jumpId)
+  return `Signed ${formatDate(signOff.signedOn)}${signOff.signedBy ? ` by ${signOff.signedBy}` : ''}${onJump ? ` on ${onJump}` : ''}.`
+}
+
+// each item opens a plain <details>, so ticking off & undoing work before any JavaScript loads, like tag editing
 function SignOffChecklist({ grade, view }: { grade: GradeCode; view: LogbookView }) {
-  const signedOff = view.previewOnly.profile.signOffsDone[grade] ?? []
+  const signOffsByKey = new Map(view.signOffs.filter((signOff) => signOff.qualificationCode === grade).map((signOff) => [signOff.itemKey, signOff]))
   return (
-    <Section title={`${grade} sign-offs`} description={view.previewOnly.isSample ? 'Ticked once an instructor has signed your logbook.' : "Sign-offs can't be recorded yet, so these show as unknown."}>
-      <ul className="flex flex-col gap-3">
-        {(gradeSignOffs[grade] ?? []).map((item) => (
-          <li key={item.key} className="grid grid-cols-[1.5rem_1fr] gap-x-2">
-            <RequirementMark met={view.previewOnly.isSample ? signedOff.includes(item.key) : null} />
-            <span className={signedOff.includes(item.key) ? 'text-ink-soft' : ''}>{item.label}</span>
-          </li>
-        ))}
+    <Section title={`${grade} sign-offs`} description="Tick each item off as an instructor signs it in your logbook.">
+      <ul className="flex flex-col gap-2">
+        {(gradeSignOffs[grade] ?? []).map((item) => {
+          const signOff = signOffsByKey.get(item.key)
+          return (
+            <li key={item.key} className="grid grid-cols-[1.5rem_1fr] gap-x-2">
+              <RequirementMark met={signOff !== undefined} />
+              <details className="group">
+                <summary className="flex cursor-pointer list-none items-baseline justify-between gap-4 rounded-control hover:bg-haze [&::-webkit-details-marker]:hidden">
+                  <span>
+                    <span className={signOff ? 'text-ink-soft' : ''}>{item.label}</span>
+                    {signOff ? <span className="block text-meta text-ink-soft">{signedLine(view, signOff)}</span> : null}
+                  </span>
+                  <span className="shrink-0 text-meta font-bold text-ink-soft underline decoration-2 underline-offset-4 group-open:no-underline">
+                    <span className="group-open:hidden">{signOff ? 'Undo' : 'Tick off'}</span>
+                    <span className="hidden group-open:inline">Close</span>
+                  </span>
+                </summary>
+                <div className="mt-2 mb-3 rounded-panel bg-haze p-4 [&_input]:bg-paper">
+                  {signOff ? (
+                    <form action={removeSignOffAction.bind(null, signOff.id)}>
+                      <button type="submit" className="min-h-[3.25rem] rounded-control bg-paper px-5 font-bold hover:bg-haze-strong">
+                        Remove this sign-off
+                      </button>
+                    </form>
+                  ) : (
+                    <form action={recordSignOffAction.bind(null, grade, item.key)} className="grid gap-3 sm:grid-cols-3 sm:items-end">
+                      <label>
+                        <span className="mb-1.5 block text-meta text-ink-soft">Signed on</span>
+                        <input type="date" name="signedOn" defaultValue={view.today} max={view.today} />
+                      </label>
+                      <label>
+                        <span className="mb-1.5 block text-meta text-ink-soft">Jump number</span>
+                        <input type="number" name="jumpNumber" min={1} inputMode="numeric" />
+                      </label>
+                      <label>
+                        <span className="mb-1.5 block text-meta text-ink-soft">Signed by</span>
+                        <input type="text" name="signedBy" maxLength={80} autoComplete="off" />
+                      </label>
+                      <p className="text-meta text-ink-soft sm:col-span-3">Lost the date? Clear it & give the jump number, & that jump's date is used.</p>
+                      <button type="submit" className="min-h-[3.25rem] rounded-control bg-ink px-5 font-bold text-paper hover:bg-ink-soft sm:col-span-3 sm:justify-self-start">
+                        Mark as signed
+                      </button>
+                    </form>
+                  )}
+                </div>
+              </details>
+            </li>
+          )
+        })}
       </ul>
     </Section>
   )

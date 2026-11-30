@@ -42,7 +42,7 @@ export type ProgressionTarget = {
   requirements: Requirement[]
 }
 
-const GRADE_NAMES: Record<GradeCode, string> = {
+export const gradeNames: Record<GradeCode, string> = {
   JM1: 'Jump Master 1',
   CT1: 'Canopy Training 1',
   CT2: 'Canopy Training 2',
@@ -201,7 +201,7 @@ export function gradeTargets(snapshot: ProgressionSnapshot): ProgressionTarget[]
 
   return (Object.keys(prerequisites) as GradeCode[]).map((grade) => ({
     code: grade,
-    name: GRADE_NAMES[grade],
+    name: gradeNames[grade],
     achieved: snapshot.grades.includes(grade),
     requirements: prerequisites[grade],
   }))

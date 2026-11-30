@@ -2,10 +2,12 @@ import { createDatabaseClient } from '~/adapters/db/client'
 import { DrizzleDropZoneRepository } from '~/adapters/db/drizzle-drop-zone-repository'
 import { DrizzleEquipmentRepository } from '~/adapters/db/drizzle-equipment-repository'
 import { DrizzleJumpRepository } from '~/adapters/db/drizzle-jump-repository'
+import { DrizzleProgressionRepository } from '~/adapters/db/drizzle-progression-repository'
 import { DrizzleTagRepository } from '~/adapters/db/drizzle-tag-repository'
 import { InMemoryDropZoneRepository } from '~/adapters/memory/drop-zone-repository'
 import { InMemoryEquipmentRepository } from '~/adapters/memory/equipment-repository'
 import { InMemoryJumpRepository } from '~/adapters/memory/jump-repository'
+import { InMemoryProgressionRepository } from '~/adapters/memory/progression-repository'
 import { createInMemoryStore } from '~/adapters/memory/store'
 import { InMemoryTagRepository } from '~/adapters/memory/tag-repository'
 import { buildDemoLogbook, emptyPreviewOnlyData, type PreviewOnlyData } from '~/lib/demo-data'
@@ -13,6 +15,7 @@ import { todayIsoDate } from '~/lib/format'
 import type { DropZoneRepository } from '~/ports/drop-zone-repository'
 import type { EquipmentRepository } from '~/ports/equipment-repository'
 import type { JumpRepository } from '~/ports/jump-repository'
+import type { ProgressionRepository } from '~/ports/progression-repository'
 import type { TagRepository } from '~/ports/tag-repository'
 
 export type Services = {
@@ -20,6 +23,7 @@ export type Services = {
   dropZoneRepository: DropZoneRepository
   tagRepository: TagRepository
   equipmentRepository: EquipmentRepository
+  progressionRepository: ProgressionRepository
 }
 
 type DemoState = { services: Services; previewOnly: PreviewOnlyData }
@@ -42,6 +46,8 @@ function getDemoState(): DemoState {
       jumpTags: demoLogbook.jumpTags,
       equipment: demoLogbook.equipment,
       jumpEquipment: demoLogbook.jumpEquipment,
+      qualifications: demoLogbook.qualifications,
+      signOffs: demoLogbook.signOffs,
     })
     globalWithDemo.skydiveLogDemoState = {
       services: {
@@ -49,6 +55,7 @@ function getDemoState(): DemoState {
         dropZoneRepository: new InMemoryDropZoneRepository(demoLogbook.dropZones),
         tagRepository: new InMemoryTagRepository(store),
         equipmentRepository: new InMemoryEquipmentRepository(store),
+        progressionRepository: new InMemoryProgressionRepository(store),
       },
       previewOnly: demoLogbook.previewOnly,
     }
@@ -72,11 +79,12 @@ export function getServices(): Services {
     dropZoneRepository: new DrizzleDropZoneRepository(db),
     tagRepository: new DrizzleTagRepository(db),
     equipmentRepository: new DrizzleEquipmentRepository(db),
+    progressionRepository: new DrizzleProgressionRepository(db),
   }
 }
 
 /**
- * Data for features whose ports aren't built yet (partners, weather, OCR drafts, progression).
+ * Data for features whose ports aren't built yet (partners, weather, OCR drafts, your own goals).
  * Demo mode gets sample data so every screen can be designed & reviewed; real mode gets empty
  * values & the screens show their empty states. Each field goes once its port exists.
  */

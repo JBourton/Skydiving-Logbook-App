@@ -4,6 +4,7 @@ import type { DropZone } from '~/domain/drop-zone'
 import { type EquipmentItem, equipmentName } from '~/domain/equipment'
 import type { Jump } from '~/domain/jump'
 import type { LicenceLevel, ProgressionSnapshot } from '~/domain/progression'
+import { currentLicence, gradesHeld, type Qualification, recordedLicence, type SignOff } from '~/domain/qualification'
 import type { Tag } from '~/domain/tag'
 import { getCurrentUserId } from '~/lib/current-user'
 import type { PreviewOnlyData } from '~/lib/demo-data'
@@ -30,6 +31,10 @@ export type LogbookView = {
   equipment: EquipmentItem[]
   /** the gear used on each jump, keyed by jump id */
   equipmentByJump: ReadonlyMap<string, EquipmentItem[]>
+  /** the licences & grades held, licences 1st */
+  qualifications: Qualification[]
+  /** checklist items signed towards grades, in checklist order */
+  signOffs: SignOff[]
   previewOnly: PreviewOnlyData
   dropZoneName: (dropZoneId: string | null) => string | null
   tagNamesFor: (jumpId: string) => string[]
@@ -38,14 +43,16 @@ export type LogbookView = {
 
 export async function loadLogbook(): Promise<LogbookView> {
   const userId = await getCurrentUserId()
-  const { jumpRepository, dropZoneRepository, tagRepository, equipmentRepository } = getServices()
-  const [jumps, dropZones, tags, tagsByJump, equipment, equipmentByJump] = await Promise.all([
+  const { jumpRepository, dropZoneRepository, tagRepository, equipmentRepository, progressionRepository } = getServices()
+  const [jumps, dropZones, tags, tagsByJump, equipment, equipmentByJump, qualifications, signOffs] = await Promise.all([
     jumpRepository.listByUser(userId),
     dropZoneRepository.list(),
     tagRepository.listByUser(userId),
     tagRepository.tagsByJump(userId),
     equipmentRepository.listByUser(userId),
     equipmentRepository.equipmentByJump(userId),
+    progressionRepository.listQualifications(userId),
+    progressionRepository.listSignOffs(userId),
   ])
   const previewOnly = getPreviewOnlyData()
   const dropZoneNames = new Map(dropZones.map((dropZone) => [dropZone.id, dropZone.name]))
@@ -63,6 +70,8 @@ export async function loadLogbook(): Promise<LogbookView> {
     tagsByJump,
     equipment,
     equipmentByJump,
+    qualifications,
+    signOffs,
     previewOnly,
     dropZoneName,
     tagNamesFor,
@@ -82,17 +91,29 @@ export function progressionSnapshotFor(view: LogbookView): ProgressionSnapshot {
   const twoMonthsAgo = addMonths(view.today, -2)
   const twelveMonthsAgo = addMonths(view.today, -12)
   return {
-    licence: view.previewOnly.profile.licence,
-    grades: view.previewOnly.profile.grades,
+    licence: recordedLicence(view.qualifications),
+    grades: gradesHeld(view.qualifications),
     totalJumps: totalJumpCount(view.jumps),
     jumpsInLast2Months: view.jumps.filter((jump) => jump.date > twoMonthsAgo).length,
     jumpsInLast12Months: view.jumps.filter((jump) => jump.date > twelveMonthsAgo).length,
   }
 }
 
-/** The licence safety rules are judged against. Until the licence is stored, A is assumed. */
+/**
+ * The licence currency & opening heights are judged by. Nothing recorded means student, the strictest
+ * rules (ADR 0003). It's 1 licence for the whole logbook for now: judging each jump by the licence held
+ * on its date, with licenceOn(), is a later change on the roadmap.
+ */
 export function licenceForRules(view: LogbookView): LicenceLevel {
-  return view.previewOnly.profile.licence ?? 'A'
+  return currentLicence(view.qualifications)
+}
+
+/** "jump 18" for an award's linked jump, "a jump since archived" when it's gone, or null when none was linked. */
+export function signedOnJumpText(view: LogbookView, jumpId: string | null): string | null {
+  if (jumpId === null) return null
+  const jump = view.jumps.find((candidate) => candidate.id === jumpId)
+  // archiving a jump keeps the link, so I say so instead of quietly hiding it
+  return jump ? `jump ${jump.jumpNumber}` : 'a jump since archived'
 }
 
 export function minimumOpeningFtFor(view: LogbookView): number {

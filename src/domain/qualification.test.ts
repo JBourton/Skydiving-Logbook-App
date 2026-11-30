@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { currencyStatus } from './currency'
-import { compareQualifications, currentLicence, gradesHeld, licenceOn, type Qualification, qualificationKindOf, recordedLicence } from './qualification'
+import { compareQualifications, currentLicence, gradesHeld, licenceOn, type Qualification, qualificationKindOf, recordedLicence, signedOnFrom } from './qualification'
 
 function award(code: Qualification['code'], awardedOn: string, kind: Qualification['kind'] = 'licence'): Qualification {
   return { id: `qualification-${code}`, userId: 'jumper-1', kind, code, awardedOn, awardedBy: null, jumpId: null, createdAt: new Date(`${awardedOn}T12:00:00Z`) }
@@ -66,5 +66,23 @@ describe('reading & ordering awards', () => {
     expect(qualificationKindOf('C')).toBe('licence')
     expect(qualificationKindOf('TR1')).toBe('grade')
     expect(gradesHeld(aThenB)).toEqual(['FS1'])
+  })
+})
+
+describe('dating an award by the jump it was signed on', () => {
+  const ownJumps = [{ id: 'jump-18', jumpNumber: 18, date: '2025-06-14' }]
+
+  it('borrows the jump\'s date when the real one is lost, & links the jump', () => {
+    expect(signedOnFrom(null, 18, ownJumps)).toEqual({ date: '2025-06-14', jumpId: 'jump-18' })
+  })
+
+  it('keeps a date that was given, linking the jump as well when there is one', () => {
+    expect(signedOnFrom('2025-06-20', 18, ownJumps)).toEqual({ date: '2025-06-20', jumpId: 'jump-18' })
+    expect(signedOnFrom('2025-06-20', null, ownJumps)).toEqual({ date: '2025-06-20', jumpId: null })
+  })
+
+  it("asks for a date when there's neither, & says when the jump number isn't yours", () => {
+    expect(signedOnFrom(null, null, ownJumps)).toBe('needs-a-date')
+    expect(signedOnFrom('2025-06-20', 99, ownJumps)).toBe('jump-not-found')
   })
 })

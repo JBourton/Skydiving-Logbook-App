@@ -1,3 +1,4 @@
+import type { Jump } from './jump'
 import { type GradeCode, gradeCodes, gradeSignOffs, highestLicence, isGradeCode, isLicenceCode, type LicenceCode, type LicenceLevel, licenceLevels } from './progression'
 
 // a licence or grade you hold, & the checklist items an instructor has signed towards one. These are
@@ -142,4 +143,18 @@ export class DuplicateSignOffError extends Error {
     this.userId = userId
     this.itemKey = itemKey
   }
+}
+
+export type SignedOn = { date: string; jumpId: string | null }
+
+/**
+ * ADR 0003's rule for a lost date: an award borrows the date of the jump it was signed on, so a jump
+ * number on its own is enough. A date that's given always wins, & a given jump stays linked either way.
+ */
+export function signedOnFrom(givenDate: string | null, jumpNumber: number | null, ownJumps: readonly Pick<Jump, 'id' | 'jumpNumber' | 'date'>[]): SignedOn | 'needs-a-date' | 'jump-not-found' {
+  const jump = jumpNumber === null ? null : ownJumps.find((candidate) => candidate.jumpNumber === jumpNumber)
+  if (jump === undefined) return 'jump-not-found'
+  const date = givenDate ?? jump?.date ?? null
+  if (date === null) return 'needs-a-date'
+  return { date, jumpId: jump?.id ?? null }
 }

@@ -3,7 +3,7 @@ import type { DropZone } from '~/domain/drop-zone'
 import type { EquipmentItem, EquipmentKind } from '~/domain/equipment'
 import type { Jump, JumpDraft } from '~/domain/jump'
 import { estimateFreefallSeconds } from '~/domain/logbook-insights'
-import type { GradeCode, LicenceLevel } from '~/domain/progression'
+import { type Qualification, qualificationKindOf, type SignOff } from '~/domain/qualification'
 import type { Tag, TagCategory } from '~/domain/tag'
 
 // a made-up jumper part way to their B licence: AFF last spring, FS1 & CT1 done, JM1 outstanding.
@@ -19,16 +19,8 @@ export const demoSettings = {
 
 export type WeatherSnapshot = { windKnots: number; gustKnots: number; cloudBaseFt: number; temperatureC: number }
 
-export type ProgressionProfile = {
-  licence: LicenceLevel | null
-  grades: GradeCode[]
-  /** keys from `gradeSignOffs[grade]` that an instructor has signed */
-  signOffsDone: Partial<Record<GradeCode, string[]>>
-}
-
 export type PreviewOnlyData = {
   isSample: boolean
-  profile: ProgressionProfile
   partnersByJumpId: ReadonlyMap<string, string[]>
   weatherByJumpId: ReadonlyMap<string, WeatherSnapshot>
   importSample: { pageLabel: string; drafts: JumpDraft[] } | null
@@ -37,7 +29,6 @@ export type PreviewOnlyData = {
 
 export const emptyPreviewOnlyData: PreviewOnlyData = {
   isSample: false,
-  profile: { licence: null, grades: [], signOffsDone: {} },
   partnersByJumpId: new Map(),
   weatherByJumpId: new Map(),
   importSample: null,
@@ -306,6 +297,36 @@ function demoImportDrafts(lastJump: Jump): JumpDraft[] {
   ]
 }
 
+// ─── progression (ADR 0003) ──────────────────────────────────────────────────
+// the sample jumper's awards, each dated & linked by the jump it was signed on: the A licence after the
+// last consol jump, FS1 & CT1 on their sign-off jumps. 1 JM1 item was signed on the ground, so it has
+// a date & no jump, which shows both shapes a record can take.
+
+function lastJumpTagged(generated: readonly GeneratedJump[], canonicalKey: string): Jump {
+  const match = [...generated].reverse().find((entry) => entry.tags.some((spec) => spec.canonicalKey === canonicalKey))
+  if (!match) throw new Error(`The demo logbook has no jump tagged ${canonicalKey}`)
+  return match.jump
+}
+
+function demoProgression(generated: readonly GeneratedJump[]): { qualifications: Qualification[]; signOffs: SignOff[] } {
+  const award = (code: Qualification['code'], jump: Jump, awardedBy: string): Qualification => ({
+    id: `demo-award-${code.toLowerCase()}`,
+    userId: demoSettings.userId,
+    kind: qualificationKindOf(code),
+    code,
+    awardedOn: jump.date,
+    awardedBy,
+    jumpId: jump.id,
+    createdAt,
+  })
+  const latestJump = generated[generated.length - 1].jump
+
+  return {
+    qualifications: [award('A', lastJumpTagged(generated, 'consol'), 'Chief instructor'), award('FS1', lastJumpTagged(generated, 'fs1'), 'Advanced instructor'), award('CT1', lastJumpTagged(generated, 'ct1'), 'Advanced instructor')],
+    signOffs: [{ id: 'demo-sign-off-jm1-flight-line-checks', userId: demoSettings.userId, qualificationCode: 'JM1', itemKey: 'jm1-flight-line-checks', signedOn: latestJump.date, signedBy: 'Advanced instructor', jumpId: null, createdAt }],
+  }
+}
+
 /** Builds the whole sample logbook relative to `today`. */
 export function buildDemoLogbook(today: string): {
   jumps: Jump[]
@@ -314,6 +335,8 @@ export function buildDemoLogbook(today: string): {
   jumpTags: Array<{ jumpId: string; tagId: string }>
   equipment: EquipmentItem[]
   jumpEquipment: Array<{ jumpId: string; equipmentId: string }>
+  qualifications: Qualification[]
+  signOffs: SignOff[]
   previewOnly: PreviewOnlyData
 } {
   const generated = generateDemoJumps(today)
@@ -329,9 +352,9 @@ export function buildDemoLogbook(today: string): {
     jumpTags: generated.flatMap((entry) => entry.tags.map((spec) => ({ jumpId: entry.jump.id, tagId: demoTagId(spec) }))),
     equipment: demoGear(jumps).items,
     jumpEquipment: demoGear(jumps).links,
+    ...demoProgression(generated),
     previewOnly: {
       isSample: true,
-      profile: { licence: 'A', grades: ['FS1', 'CT1'], signOffsDone: { JM1: ['jm1-flight-line-checks'] } },
       partnersByJumpId: new Map(generated.filter((entry) => entry.partners.length > 0).map((entry) => [entry.jump.id, entry.partners])),
       weatherByJumpId: new Map(generated.map((entry) => [entry.jump.id, entry.weather])),
       importSample: { pageLabel: 'Logbook page 11', drafts: demoImportDrafts(lastJump) },
