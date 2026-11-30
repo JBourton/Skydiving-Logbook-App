@@ -38,7 +38,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Sea
             ]}
           />
         ) : (
-          <EmptyState title="Not recorded yet">Saving your licence & grades needs a small addition to the database, which is the next schema change on the list.</EmptyState>
+          <EmptyState title="Not recorded yet">The database can hold your licence & grades now, & the form to record them is next on the list.</EmptyState>
         )}
       </Section>
 
