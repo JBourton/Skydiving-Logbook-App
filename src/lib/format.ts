@@ -1,3 +1,6 @@
+import type { EquipmentKind } from '~/domain/equipment'
+import type { TagCategory } from '~/domain/tag'
+
 export const displaySettings = {
   locale: 'en-GB',
   // single-user for now; this becomes a per-user setting once there's more than 1 of us
@@ -62,6 +65,27 @@ export function formatDuration(totalSeconds: number): string {
 /** "1 jump", "2 jumps" */
 export function pluralise(count: number, singular: string, plural = `${singular}s`): string {
   return `${formatNumber(count)} ${count === 1 ? singular : plural}`
+}
+
+export const tagCategoryLabels: Record<TagCategory, string> = {
+  progression: 'Progression',
+  discipline: 'Discipline',
+  event_type: 'Event',
+  role: 'Role',
+  custom: 'Your own',
+}
+
+export const equipmentKindLabels: Record<EquipmentKind, string> = {
+  container: 'Container',
+  main_canopy: 'Main canopy',
+  reserve_canopy: 'Reserve',
+  aad: 'AAD',
+  altimeter: 'Altimeter',
+  helmet: 'Helmet',
+  audible: 'Audible',
+  jumpsuit: 'Jumpsuit',
+  goggles: 'Goggles',
+  other: 'Other',
 }
 
 /** "today", "yesterday", "4 days ago" */

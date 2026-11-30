@@ -4,6 +4,7 @@ import type { DropZone } from '~/domain/drop-zone'
 import { DuplicateJumpNumberError } from '~/domain/jump'
 import { DuplicateTagNameError } from '~/domain/tag'
 import type { DropZoneRepository } from '~/ports/drop-zone-repository'
+import type { EquipmentRepository } from '~/ports/equipment-repository'
 import type { JumpRepository } from '~/ports/jump-repository'
 import type { TagRepository } from '~/ports/tag-repository'
 
@@ -262,7 +263,12 @@ export type TagRepositoryHarness = {
   dispose?: () => Promise<void>
 }
 
-// tags need jumps to hang on, so the harness hands over a jump repository wired to the same storage
+function tagNamesOn(tagsByJump: Map<string, Array<{ name: string }>>, jumpId: string): string[] | undefined {
+  return tagsByJump.get(jumpId)?.map((tag) => tag.name)
+}
+
+// tags hang on jumps, so the harness hands over a jump repository sharing the same storage. The jump
+// repository is what puts tags on a jump, in the same step as saving the jump.
 export function runTagRepositoryContract(name: string, createHarness: () => Promise<TagRepositoryHarness>): void {
   describe(name, () => {
     let harness: TagRepositoryHarness
@@ -305,48 +311,232 @@ export function runTagRepositoryContract(name: string, createHarness: () => Prom
       expect(await harness.tags.listByUser(otherUserId)).toEqual([])
     })
 
-    it("replaces a jump's tags & reads them back per jump", async () => {
+    it("saves a jump's tags with the jump & replaces them only when an edit includes tags", async () => {
       const userId = await harness.createUser()
-      const jump = await harness.jumps.create(userId, { jumpNumber: 1, date: '2026-05-01' })
       const solo = await harness.tags.create(userId, { name: 'Solo', category: 'discipline' })
       const hopAndPop = await harness.tags.create(userId, { name: 'Hop & pop', category: 'event_type' })
       const student = await harness.tags.create(userId, { name: 'Student', category: 'role' })
+      const jump = await harness.jumps.create(userId, { jumpNumber: 1, date: '2026-05-01', tagIds: [hopAndPop.id, solo.id] })
+      expect(tagNamesOn(await harness.tags.tagsByJump(userId), jump.id)).toEqual(['Solo', 'Hop & pop'])
 
-      expect(await harness.tags.setJumpTags(userId, jump.id, [hopAndPop.id, solo.id])).toBe(true)
-      expect((await harness.tags.tagsByJump(userId)).get(jump.id)?.map((tag) => tag.name)).toEqual(['Solo', 'Hop & pop'])
+      await harness.jumps.update(userId, jump.id, { jumpNumber: 1, date: '2026-05-01', tagIds: [solo.id, student.id] })
+      expect(tagNamesOn(await harness.tags.tagsByJump(userId), jump.id)).toEqual(['Solo', 'Student'])
 
-      await harness.tags.setJumpTags(userId, jump.id, [solo.id, student.id])
-      expect((await harness.tags.tagsByJump(userId)).get(jump.id)?.map((tag) => tag.name)).toEqual(['Solo', 'Student'])
+      await harness.jumps.update(userId, jump.id, { jumpNumber: 1, date: '2026-05-02' })
+      expect(tagNamesOn(await harness.tags.tagsByJump(userId), jump.id)).toEqual(['Solo', 'Student'])
 
-      await harness.tags.setJumpTags(userId, jump.id, [])
+      await harness.jumps.update(userId, jump.id, { jumpNumber: 1, date: '2026-05-02', tagIds: [] })
       expect((await harness.tags.tagsByJump(userId)).has(jump.id)).toBe(false)
     })
 
     it("ignores tag ids that aren't the user's own", async () => {
       const userId = await harness.createUser()
       const otherUserId = await harness.createUser()
-      const jump = await harness.jumps.create(userId, { jumpNumber: 1, date: '2026-05-01' })
       const ownTag = await harness.tags.create(userId, { name: 'Solo', category: 'discipline' })
       const someoneElsesTag = await harness.tags.create(otherUserId, { name: 'Formation', category: 'discipline' })
 
-      await harness.tags.setJumpTags(userId, jump.id, [ownTag.id, someoneElsesTag.id, randomUUID(), 'not-a-tag-id'])
+      const jump = await harness.jumps.create(userId, { jumpNumber: 1, date: '2026-05-01', tagIds: [ownTag.id, someoneElsesTag.id, randomUUID(), 'not-a-tag-id'] })
 
       expect((await harness.tags.tagsByJump(userId)).get(jump.id)?.map((tag) => tag.id)).toEqual([ownTag.id])
       expect((await harness.tags.tagsByJump(otherUserId)).size).toBe(0)
     })
 
-    it("refuses to tag a jump that isn't the user's active jump", async () => {
+    it("saves nothing, tags included, when the jump itself can't be saved", async () => {
+      const userId = await harness.createUser()
+      const solo = await harness.tags.create(userId, { name: 'Solo', category: 'discipline' })
+      const firstJump = await harness.jumps.create(userId, { jumpNumber: 1, date: '2026-05-01', tagIds: [solo.id] })
+      const secondJump = await harness.jumps.create(userId, { jumpNumber: 2, date: '2026-05-01' })
+
+      await expect(harness.jumps.create(userId, { jumpNumber: 1, date: '2026-05-02', tagIds: [solo.id] })).rejects.toBeInstanceOf(DuplicateJumpNumberError)
+      await expect(harness.jumps.update(userId, secondJump.id, { jumpNumber: 1, date: '2026-05-01', tagIds: [solo.id] })).rejects.toBeInstanceOf(DuplicateJumpNumberError)
+
+      expect([...(await harness.tags.tagsByJump(userId)).keys()]).toEqual([firstJump.id])
+    })
+
+    it("won't tag someone else's jump or an archived one", async () => {
       const userId = await harness.createUser()
       const otherUserId = await harness.createUser()
       const jump = await harness.jumps.create(userId, { jumpNumber: 1, date: '2026-05-01' })
       const ownTag = await harness.tags.create(userId, { name: 'Solo', category: 'discipline' })
       const someoneElsesTag = await harness.tags.create(otherUserId, { name: 'Solo', category: 'discipline' })
 
-      expect(await harness.tags.setJumpTags(otherUserId, jump.id, [someoneElsesTag.id])).toBe(false)
-      expect(await harness.tags.setJumpTags(userId, 'not-a-jump-id', [ownTag.id])).toBe(false)
+      expect(await harness.jumps.update(otherUserId, jump.id, { jumpNumber: 1, date: '2026-05-01', tagIds: [someoneElsesTag.id] })).toBeNull()
       await harness.jumps.archive(userId, jump.id)
-      expect(await harness.tags.setJumpTags(userId, jump.id, [ownTag.id])).toBe(false)
+      expect(await harness.jumps.update(userId, jump.id, { jumpNumber: 1, date: '2026-05-01', tagIds: [ownTag.id] })).toBeNull()
+
       expect((await harness.tags.tagsByJump(userId)).size).toBe(0)
+      expect((await harness.tags.tagsByJump(otherUserId)).size).toBe(0)
+    })
+
+    it('renames a tag, keeping its id & key, but not onto a name already taken', async () => {
+      const userId = await harness.createUser()
+      const formation = await harness.tags.create(userId, { name: 'Formation', category: 'discipline', canonicalKey: 'fs' })
+      await harness.tags.create(userId, { name: 'Solo', category: 'discipline' })
+
+      expect(await harness.tags.rename(userId, formation.id, 'FS')).toMatchObject({ id: formation.id, name: 'FS', canonicalKey: 'fs' })
+      await expect(harness.tags.rename(userId, formation.id, 'Solo')).rejects.toBeInstanceOf(DuplicateTagNameError)
+      expect((await harness.tags.listByUser(userId)).map((tag) => tag.name)).toEqual(['FS', 'Solo'])
+    })
+
+    it("won't rename or remove someone else's tag", async () => {
+      const userId = await harness.createUser()
+      const otherUserId = await harness.createUser()
+      const ownTag = await harness.tags.create(userId, { name: 'Solo', category: 'discipline' })
+
+      expect(await harness.tags.rename(otherUserId, ownTag.id, 'Mine now')).toBeNull()
+      expect(await harness.tags.remove(otherUserId, ownTag.id)).toBe(false)
+      expect(await harness.tags.remove(userId, 'not-a-tag-id')).toBe(false)
+      expect((await harness.tags.listByUser(userId)).map((tag) => tag.name)).toEqual(['Solo'])
+    })
+
+    it('retires a tag & brings it back, leaving it on past jumps throughout', async () => {
+      const userId = await harness.createUser()
+      const otherUserId = await harness.createUser()
+      const solo = await harness.tags.create(userId, { name: 'Solo', category: 'discipline' })
+      const jump = await harness.jumps.create(userId, { jumpNumber: 1, date: '2026-05-01', tagIds: [solo.id] })
+      expect(solo.retiredAt).toBeNull()
+
+      expect((await harness.tags.setRetired(userId, solo.id, true))?.retiredAt).toBeInstanceOf(Date)
+      expect((await harness.tags.listByUser(userId))[0]?.retiredAt).toBeInstanceOf(Date)
+      expect(tagNamesOn(await harness.tags.tagsByJump(userId), jump.id)).toEqual(['Solo'])
+
+      expect((await harness.tags.setRetired(userId, solo.id, false))?.retiredAt).toBeNull()
+      expect(await harness.tags.setRetired(otherUserId, solo.id, true)).toBeNull()
+      expect(await harness.tags.setRetired(userId, 'not-a-tag-id', true)).toBeNull()
+    })
+
+    it('takes a removed tag off every jump', async () => {
+      const userId = await harness.createUser()
+      const solo = await harness.tags.create(userId, { name: 'Solo', category: 'discipline' })
+      const boogie = await harness.tags.create(userId, { name: 'Boogie', category: 'event_type' })
+      const firstJump = await harness.jumps.create(userId, { jumpNumber: 1, date: '2026-05-01', tagIds: [solo.id, boogie.id] })
+      const secondJump = await harness.jumps.create(userId, { jumpNumber: 2, date: '2026-05-01', tagIds: [boogie.id] })
+
+      expect(await harness.tags.remove(userId, boogie.id)).toBe(true)
+      const tagsByJump = await harness.tags.tagsByJump(userId)
+      expect(tagNamesOn(tagsByJump, firstJump.id)).toEqual(['Solo'])
+      expect(tagsByJump.has(secondJump.id)).toBe(false)
+    })
+  })
+}
+
+export type EquipmentRepositoryHarness = {
+  equipment: EquipmentRepository
+  jumps: JumpRepository
+  createUser: () => Promise<string>
+  dispose?: () => Promise<void>
+}
+
+function gearOn(equipmentByJump: Map<string, Array<{ model: string | null }>>, jumpId: string): Array<string | null> | undefined {
+  return equipmentByJump.get(jumpId)?.map((item) => item.model)
+}
+
+// gear follows the same pattern as tags: the jump repository links it, in the same step as saving the jump
+export function runEquipmentRepositoryContract(name: string, createHarness: () => Promise<EquipmentRepositoryHarness>): void {
+  describe(name, () => {
+    let harness: EquipmentRepositoryHarness
+
+    beforeEach(async () => {
+      harness = await createHarness()
+    })
+
+    afterEach(async () => {
+      await harness?.dispose?.()
+    })
+
+    it('lists gear in kind order & keeps a purchase date as the calendar day it was', async () => {
+      const userId = await harness.createUser()
+      await harness.equipment.create(userId, { kind: 'helmet', make: 'Cookie', model: 'G4', purchasedOn: '2025-07-12' })
+      await harness.equipment.create(userId, { kind: 'altimeter', make: 'L&B', model: 'Viso II+' })
+
+      const listed = await harness.equipment.listByUser(userId)
+      expect(listed.map((item) => item.model)).toEqual(['Viso II+', 'G4'])
+      expect(listed[1]).toMatchObject({ purchasedOn: '2025-07-12', retiredAt: null, sizeFt2: null })
+    })
+
+    it('updates details, keeping the id', async () => {
+      const userId = await harness.createUser()
+      const canopy = await harness.equipment.create(userId, { kind: 'main_canopy', make: 'Performance Designs', model: 'Sabre3', sizeFt2: 190 })
+
+      const updated = await harness.equipment.update(userId, canopy.id, { kind: 'main_canopy', make: 'Performance Designs', model: 'Sabre3', sizeFt2: 170, notes: 'relined' })
+      expect(updated).toMatchObject({ id: canopy.id, sizeFt2: 170, notes: 'relined' })
+    })
+
+    it("keeps one user's gear away from everyone else", async () => {
+      const userId = await harness.createUser()
+      const otherUserId = await harness.createUser()
+      const helmet = await harness.equipment.create(userId, { kind: 'helmet', model: 'G4' })
+
+      expect(await harness.equipment.listByUser(otherUserId)).toEqual([])
+      expect(await harness.equipment.update(otherUserId, helmet.id, { kind: 'helmet', model: 'Mine now' })).toBeNull()
+      expect(await harness.equipment.setRetired(otherUserId, helmet.id, true)).toBeNull()
+      expect(await harness.equipment.remove(otherUserId, helmet.id)).toBe(false)
+      expect(await harness.equipment.remove(userId, 'not-an-id')).toBe(false)
+      expect((await harness.equipment.listByUser(userId)).map((item) => item.model)).toEqual(['G4'])
+    })
+
+    it('saves gear with a jump & replaces it only when an edit includes gear', async () => {
+      const userId = await harness.createUser()
+      const helmet = await harness.equipment.create(userId, { kind: 'helmet', model: 'G4' })
+      const altimeter = await harness.equipment.create(userId, { kind: 'altimeter', model: 'Viso II+' })
+      const jump = await harness.jumps.create(userId, { jumpNumber: 1, date: '2026-05-01', equipmentIds: [helmet.id, altimeter.id] })
+      expect(gearOn(await harness.equipment.equipmentByJump(userId), jump.id)).toEqual(['Viso II+', 'G4'])
+
+      await harness.jumps.update(userId, jump.id, { jumpNumber: 1, date: '2026-05-01', equipmentIds: [helmet.id] })
+      expect(gearOn(await harness.equipment.equipmentByJump(userId), jump.id)).toEqual(['G4'])
+
+      await harness.jumps.update(userId, jump.id, { jumpNumber: 1, date: '2026-05-02' })
+      expect(gearOn(await harness.equipment.equipmentByJump(userId), jump.id)).toEqual(['G4'])
+
+      await harness.jumps.update(userId, jump.id, { jumpNumber: 1, date: '2026-05-02', equipmentIds: [] })
+      expect((await harness.equipment.equipmentByJump(userId)).has(jump.id)).toBe(false)
+    })
+
+    it("ignores gear ids that aren't the user's own", async () => {
+      const userId = await harness.createUser()
+      const otherUserId = await harness.createUser()
+      const ownHelmet = await harness.equipment.create(userId, { kind: 'helmet', model: 'G4' })
+      const someoneElsesHelmet = await harness.equipment.create(otherUserId, { kind: 'helmet', model: 'Tonfly' })
+
+      const jump = await harness.jumps.create(userId, { jumpNumber: 1, date: '2026-05-01', equipmentIds: [ownHelmet.id, someoneElsesHelmet.id, randomUUID(), 'not-an-id'] })
+
+      expect((await harness.equipment.equipmentByJump(userId)).get(jump.id)?.map((item) => item.id)).toEqual([ownHelmet.id])
+      expect((await harness.equipment.equipmentByJump(otherUserId)).size).toBe(0)
+    })
+
+    it("saves nothing, gear included, when the jump itself can't be saved", async () => {
+      const userId = await harness.createUser()
+      const helmet = await harness.equipment.create(userId, { kind: 'helmet', model: 'G4' })
+      const firstJump = await harness.jumps.create(userId, { jumpNumber: 1, date: '2026-05-01', equipmentIds: [helmet.id] })
+      const secondJump = await harness.jumps.create(userId, { jumpNumber: 2, date: '2026-05-01' })
+
+      await expect(harness.jumps.create(userId, { jumpNumber: 1, date: '2026-05-02', equipmentIds: [helmet.id] })).rejects.toBeInstanceOf(DuplicateJumpNumberError)
+      await expect(harness.jumps.update(userId, secondJump.id, { jumpNumber: 1, date: '2026-05-01', equipmentIds: [helmet.id] })).rejects.toBeInstanceOf(DuplicateJumpNumberError)
+
+      expect([...(await harness.equipment.equipmentByJump(userId)).keys()]).toEqual([firstJump.id])
+    })
+
+    it('retires gear & brings it back, leaving it on past jumps throughout', async () => {
+      const userId = await harness.createUser()
+      const goggles = await harness.equipment.create(userId, { kind: 'goggles', model: 'Flexvue' })
+      const jump = await harness.jumps.create(userId, { jumpNumber: 1, date: '2026-05-01', equipmentIds: [goggles.id] })
+
+      expect((await harness.equipment.setRetired(userId, goggles.id, true))?.retiredAt).toBeInstanceOf(Date)
+      expect(gearOn(await harness.equipment.equipmentByJump(userId), jump.id)).toEqual(['Flexvue'])
+      expect((await harness.equipment.setRetired(userId, goggles.id, false))?.retiredAt).toBeNull()
+    })
+
+    it('takes deleted gear off every jump', async () => {
+      const userId = await harness.createUser()
+      const helmet = await harness.equipment.create(userId, { kind: 'helmet', model: 'G4' })
+      const goggles = await harness.equipment.create(userId, { kind: 'goggles', model: 'Flexvue' })
+      const firstJump = await harness.jumps.create(userId, { jumpNumber: 1, date: '2026-05-01', equipmentIds: [helmet.id, goggles.id] })
+      const secondJump = await harness.jumps.create(userId, { jumpNumber: 2, date: '2026-05-01', equipmentIds: [goggles.id] })
+
+      expect(await harness.equipment.remove(userId, goggles.id)).toBe(true)
+      const equipmentByJump = await harness.equipment.equipmentByJump(userId)
+      expect(gearOn(equipmentByJump, firstJump.id)).toEqual(['G4'])
+      expect(equipmentByJump.has(secondJump.id)).toBe(false)
     })
   })
 }

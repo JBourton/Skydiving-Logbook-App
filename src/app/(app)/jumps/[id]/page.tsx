@@ -6,8 +6,9 @@ import { AltitudeTape } from '~/components/JumpProfile'
 import { ButtonLink, Readout, Section, TagChips, TextLink } from '~/components/Primitives'
 import { deployAltitudeWarning } from '~/domain/deploy-altitude'
 import { missingFields } from '~/domain/jump-completeness'
-import { formatDuration, formatFeet, formatLongDate } from '~/lib/format'
-import { gearKindNames, licenceForRules, loadLogbook, minimumOpeningFtFor } from '~/lib/logbook-view'
+import { equipmentName } from '~/domain/equipment'
+import { equipmentKindLabels, formatDuration, formatFeet, formatLongDate } from '~/lib/format'
+import { licenceForRules, loadLogbook, minimumOpeningFtFor } from '~/lib/logbook-view'
 
 type JumpPageProps = { params: Promise<{ id: string }> }
 
@@ -33,7 +34,7 @@ export default async function JumpPage({ params }: JumpPageProps) {
   const deployWarning = deployAltitudeWarning(jump.deployAltitudeFt, licenceForRules(view))
   const missing = missingFields(jump)
   const partners = view.previewOnly.partnersByJumpId.get(jump.id) ?? []
-  const gearUsed = view.previewOnly.gear.filter((item) => item.jumpIds.includes(jump.id))
+  const gearUsed = view.equipmentByJump.get(jump.id) ?? []
   const weather = view.previewOnly.weatherByJumpId.get(jump.id)
 
   return (
@@ -95,7 +96,8 @@ export default async function JumpPage({ params }: JumpPageProps) {
               <ul className="flex flex-wrap gap-x-6 gap-y-2">
                 {gearUsed.map((item) => (
                   <li key={item.id}>
-                    <TextLink href={`/gear/${item.id}`}>{`${item.make} ${item.model}`}</TextLink> <span className="text-meta text-ink-soft">{gearKindNames[item.kind].toLowerCase()}</span>
+                    <TextLink href={`/gear/${item.id}`}>{equipmentName(item) || equipmentKindLabels[item.kind]}</TextLink>{' '}
+                    {equipmentName(item) ? <span className="text-meta text-ink-soft">{equipmentKindLabels[item.kind].toLowerCase()}</span> : null}
                   </li>
                 ))}
               </ul>

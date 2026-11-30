@@ -1,43 +1,11 @@
 import { z } from 'zod'
 import { addDays } from '~/domain/calendar-date'
 import type { NewJump } from '~/domain/jump'
+import { type JumpFormField, type JumpFormState, type JumpFormValues, jumpFormFields } from '~/lib/form-state'
 import { todayIsoDate } from '~/lib/format'
 
 // the 1 place untrusted jump input becomes a NewJump. Manual entry & the OCR review screen both
 // come through here, which is what makes the review screen a real trust boundary.
-
-export const jumpFormFields = [
-  'jumpNumber',
-  'date',
-  'dropZoneId',
-  'aircraft',
-  'exitAltitudeFt',
-  'deployAltitudeFt',
-  'delaySeconds',
-  'canopySizeFt2',
-  'description',
-  'authoriser',
-] as const
-
-export type JumpFormField = (typeof jumpFormFields)[number]
-
-/** Every field as the string an <input> holds, so forms can be fully controlled. */
-export type JumpFormValues = Record<JumpFormField, string>
-
-export type JumpFormState = {
-  formError: string | null
-  fieldErrors: Partial<Record<JumpFormField, string>>
-}
-
-export const emptyJumpFormState: JumpFormState = { formError: null, fieldErrors: {} }
-
-export type ReviewSaveState = {
-  formError: string | null
-  /** keyed by the draft's position on the review screen */
-  errorsByDraft: Record<number, JumpFormState['fieldErrors']>
-}
-
-export const emptyReviewSaveState: ReviewSaveState = { formError: null, errorsByDraft: {} }
 
 function blankToNull(value: unknown): unknown {
   return typeof value === 'string' && value.trim() === '' ? null : value

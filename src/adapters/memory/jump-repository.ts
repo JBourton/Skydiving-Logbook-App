@@ -1,117 +1,96 @@
 import { randomUUID } from 'node:crypto'
-import {
-  DuplicateJumpNumberError,
-  type Jump,
-  type NewJump,
-} from '~/domain/jump'
+import { createInMemoryStore, type InMemoryStore } from '~/adapters/memory/store'
+import { DuplicateJumpNumberError, type Jump, type NewJump } from '~/domain/jump'
 import type { JumpRepository } from '~/ports/jump-repository'
 
-export class InMemoryJumpRepository implements JumpRepository {
-  private readonly jumps: Jump[]
-
-  constructor(initialJumps: readonly Jump[] = []) {
-    this.jumps = initialJumps.map((jump) => ({ ...jump }))
+// the fields a NewJump sets, shared by create & update
+function jumpFields(newJump: NewJump) {
+  return {
+    jumpNumber: newJump.jumpNumber,
+    date: newJump.date,
+    dropZoneId: newJump.dropZoneId ?? null,
+    aircraft: newJump.aircraft ?? null,
+    exitAltitudeFt: newJump.exitAltitudeFt ?? null,
+    deployAltitudeFt: newJump.deployAltitudeFt ?? null,
+    delaySeconds: newJump.delaySeconds ?? null,
+    canopySizeFt2: newJump.canopySizeFt2 ?? null,
+    description: newJump.description ?? null,
+    authoriser: newJump.authoriser ?? null,
   }
+}
+
+export class InMemoryJumpRepository implements JumpRepository {
+  constructor(private readonly store: InMemoryStore = createInMemoryStore()) {}
 
   async create(userId: string, newJump: NewJump): Promise<Jump> {
-    const duplicate = this.jumps.some(
-      (jump) => jump.userId === userId && jump.jumpNumber === newJump.jumpNumber,
-    )
-    if (duplicate) {
+    if (this.store.jumps.some((jump) => jump.userId === userId && jump.jumpNumber === newJump.jumpNumber)) {
       throw new DuplicateJumpNumberError(userId, newJump.jumpNumber)
     }
 
     const now = new Date()
-    const jump: Jump = {
-      id: randomUUID(),
-      userId,
-      jumpNumber: newJump.jumpNumber,
-      date: newJump.date,
-      dropZoneId: newJump.dropZoneId ?? null,
-      aircraft: newJump.aircraft ?? null,
-      exitAltitudeFt: newJump.exitAltitudeFt ?? null,
-      deployAltitudeFt: newJump.deployAltitudeFt ?? null,
-      delaySeconds: newJump.delaySeconds ?? null,
-      canopySizeFt2: newJump.canopySizeFt2 ?? null,
-      description: newJump.description ?? null,
-      authoriser: newJump.authoriser ?? null,
-      ocrSourceId: newJump.ocrSourceId ?? null,
-      createdAt: now,
-      updatedAt: now,
-      archivedAt: null,
-    }
-
-    this.jumps.push(jump)
+    const jump: Jump = { id: randomUUID(), userId, ...jumpFields(newJump), ocrSourceId: newJump.ocrSourceId ?? null, createdAt: now, updatedAt: now, archivedAt: null }
+    // nothing below awaits, so the jump & its tags land together, like the Drizzle adapter's single statement
+    this.store.jumps.push(jump)
+    if (newJump.tagIds !== undefined) this.replaceTags(userId, jump.id, newJump.tagIds)
+    if (newJump.equipmentIds !== undefined) this.replaceEquipment(userId, jump.id, newJump.equipmentIds)
     return { ...jump }
   }
 
   async findById(userId: string, id: string): Promise<Jump | null> {
-    const jump = this.jumps.find(
-      (candidate) =>
-        candidate.userId === userId &&
-        candidate.id === id &&
-        candidate.archivedAt === null,
-    )
+    const jump = this.store.jumps.find((candidate) => candidate.userId === userId && candidate.id === id && candidate.archivedAt === null)
     return jump ? { ...jump } : null
   }
 
   async listByUser(userId: string): Promise<Jump[]> {
-    return this.jumps
+    return this.store.jumps
       .filter((jump) => jump.userId === userId && jump.archivedAt === null)
       .sort((a, b) => a.jumpNumber - b.jumpNumber)
       .map((jump) => ({ ...jump }))
   }
 
   async update(userId: string, id: string, changes: NewJump): Promise<Jump | null> {
-    const index = this.jumps.findIndex(
-      (jump) => jump.userId === userId && jump.id === id && jump.archivedAt === null,
-    )
-    const existing = this.jumps[index]
+    const index = this.store.jumps.findIndex((jump) => jump.userId === userId && jump.id === id && jump.archivedAt === null)
+    const existing = this.store.jumps[index]
     if (!existing) return null
 
-    const numberTaken = this.jumps.some(
-      (jump) => jump.userId === userId && jump.id !== id && jump.jumpNumber === changes.jumpNumber,
-    )
-    if (numberTaken) {
+    if (this.store.jumps.some((jump) => jump.userId === userId && jump.id !== id && jump.jumpNumber === changes.jumpNumber)) {
       throw new DuplicateJumpNumberError(userId, changes.jumpNumber)
     }
 
-    const updated: Jump = {
-      ...existing,
-      jumpNumber: changes.jumpNumber,
-      date: changes.date,
-      dropZoneId: changes.dropZoneId ?? null,
-      aircraft: changes.aircraft ?? null,
-      exitAltitudeFt: changes.exitAltitudeFt ?? null,
-      deployAltitudeFt: changes.deployAltitudeFt ?? null,
-      delaySeconds: changes.delaySeconds ?? null,
-      canopySizeFt2: changes.canopySizeFt2 ?? null,
-      description: changes.description ?? null,
-      authoriser: changes.authoriser ?? null,
-      updatedAt: new Date(),
-    }
-    this.jumps[index] = updated
+    const updated: Jump = { ...existing, ...jumpFields(changes), updatedAt: new Date() }
+    this.store.jumps[index] = updated
+    if (changes.tagIds !== undefined) this.replaceTags(userId, id, changes.tagIds)
+    if (changes.equipmentIds !== undefined) this.replaceEquipment(userId, id, changes.equipmentIds)
     return { ...updated }
   }
 
   async archive(userId: string, id: string): Promise<Jump | null> {
-    const index = this.jumps.findIndex(
-      (jump) => jump.userId === userId && jump.id === id,
-    )
-    const existing = this.jumps[index]
+    const index = this.store.jumps.findIndex((jump) => jump.userId === userId && jump.id === id)
+    const existing = this.store.jumps[index]
     if (!existing) return null
     if (existing.archivedAt !== null) return { ...existing }
 
     const now = new Date()
     const archived: Jump = { ...existing, archivedAt: now, updatedAt: now }
-    this.jumps[index] = archived
+    this.store.jumps[index] = archived
     return { ...archived }
   }
 
   async nextJumpNumber(userId: string): Promise<number> {
-    const numbers = this.jumps
-      .filter((jump) => jump.userId === userId)
-      .map((jump) => jump.jumpNumber)
+    const numbers = this.store.jumps.filter((jump) => jump.userId === userId).map((jump) => jump.jumpNumber)
     return numbers.length === 0 ? 1 : Math.max(...numbers) + 1
+  }
+
+  // only the user's own tags are kept, mirroring the join to tags in the Drizzle statement
+  private replaceTags(userId: string, jumpId: string, tagIds: readonly string[]): void {
+    const ownedTagIds = this.store.tags.filter((tag) => tag.userId === userId && tagIds.includes(tag.id)).map((tag) => tag.id)
+    const otherJumpsLinks = this.store.jumpTags.filter((link) => link.jumpId !== jumpId)
+    this.store.jumpTags.splice(0, this.store.jumpTags.length, ...otherJumpsLinks, ...ownedTagIds.map((tagId) => ({ jumpId, tagId })))
+  }
+
+  private replaceEquipment(userId: string, jumpId: string, equipmentIds: readonly string[]): void {
+    const ownedIds = this.store.equipment.filter((item) => item.userId === userId && equipmentIds.includes(item.id)).map((item) => item.id)
+    const otherJumpsLinks = this.store.jumpEquipment.filter((link) => link.jumpId !== jumpId)
+    this.store.jumpEquipment.splice(0, this.store.jumpEquipment.length, ...otherJumpsLinks, ...ownedIds.map((equipmentId) => ({ jumpId, equipmentId })))
   }
 }

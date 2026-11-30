@@ -8,14 +8,23 @@ export interface TagRepository {
   create(userId: string, newTag: NewTag): Promise<Tag>
 
   /**
-   * The tags on each of the user's jumps, keyed by jump id, each list in the same order as
+   * The tags on each of the user's jumps (they're put there by JumpRepository, together with the jump), keyed by jump id, each list in the same order as
    * listByUser. Jumps with no tags are left out.
    */
   tagsByJump(userId: string): Promise<Map<string, Tag[]>>
 
   /**
-   * Replaces a jump's tags with `tagIds`. Ids that aren't the user's own tags are ignored. Returns
-   * false, changing nothing, when the jump isn't one of the user's active jumps.
+   * Renames a tag, keeping its id & canonical key. Returns null when the tag isn't the user's, &
+   * throws DuplicateTagNameError when the user already has another tag with that name.
    */
-  setJumpTags(userId: string, jumpId: string, tagIds: readonly string[]): Promise<boolean>
+  rename(userId: string, tagId: string, name: string): Promise<Tag | null>
+
+  /**
+   * Retires a tag (hidden from the jump form, kept on past jumps) or brings it back. Returns null
+   * when the tag isn't the user's.
+   */
+  setRetired(userId: string, tagId: string, retired: boolean): Promise<Tag | null>
+
+  /** Deletes a tag & takes it off every jump. Returns false when the tag isn't the user's. */
+  remove(userId: string, tagId: string): Promise<boolean>
 }

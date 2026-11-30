@@ -4,11 +4,16 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { DuplicateJumpNumberError, type NewJump } from '~/domain/jump'
 import { getCurrentUserId } from '~/lib/current-user'
-import { type JumpFormState, parseJumpForm, type ReviewSaveState } from '~/lib/jump-form'
+import type { JumpFormState, ReviewSaveState } from '~/lib/form-state'
+import { parseJumpForm } from '~/lib/jump-form'
 import { getServices } from '~/lib/services'
 
 // server actions for the logbook routes (/jumps/new, /jumps/[id] & /jumps/import). Each one gets
 // the userId from the session seam & never from the form, per AGENTS.md hard rule 2.
+
+function idsFrom(formData: FormData, field: 'tagIds' | 'equipmentIds'): string[] {
+  return formData.getAll(field).filter((value): value is string => typeof value === 'string')
+}
 
 async function unknownDropZoneError(dropZoneId: string | null | undefined): Promise<string | null> {
   if (!dropZoneId) return null
@@ -25,7 +30,8 @@ export async function createJumpAction(_previousState: JumpFormState, formData: 
   if (dropZoneError) return { formError: null, fieldErrors: { dropZoneId: dropZoneError } }
 
   try {
-    await getServices().jumpRepository.create(userId, parsed.newJump)
+    // the jump, its ticked tags & its gear are saved in 1 step, so there's never a jump missing either
+    await getServices().jumpRepository.create(userId, { ...parsed.newJump, tagIds: idsFrom(formData, 'tagIds'), equipmentIds: idsFrom(formData, 'equipmentIds') })
   } catch (saveJumpError) {
     if (saveJumpError instanceof DuplicateJumpNumberError) {
       return { formError: null, fieldErrors: { jumpNumber: `Jump ${parsed.newJump.jumpNumber} is already in your logbook` } }
@@ -46,7 +52,11 @@ export async function updateJumpAction(jumpId: string, _previousState: JumpFormS
   if (dropZoneError) return { formError: null, fieldErrors: { dropZoneId: dropZoneError } }
 
   try {
-    const updated = await getServices().jumpRepository.update(userId, jumpId, parsed.newJump)
+    const updated = await getServices().jumpRepository.update(userId, jumpId, {
+      ...parsed.newJump,
+      tagIds: idsFrom(formData, 'tagIds'),
+      equipmentIds: idsFrom(formData, 'equipmentIds'),
+    })
     if (!updated) return { formError: 'That jump has been archived, so it can no longer be edited.', fieldErrors: {} }
   } catch (updateJumpError) {
     if (updateJumpError instanceof DuplicateJumpNumberError) {

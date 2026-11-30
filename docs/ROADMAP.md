@@ -4,10 +4,8 @@ This is the running list of what's left to build, gathered from the frontend rev
 
 ## Database & ports
 
-- [ ] Decide how progression is stored (licence, grades, sign-offs & their dates), then add the tables in migration 0001
+- [ ] Review ADR 0003 (proposed), then build it: migration 0002 for `qualifications` & `sign_offs`, a `ProgressionRepository`, & the Settings form for licence & grades
 - [ ] Add a `logbook_pages` table for uploaded pages & make `jumps.ocr_source_id` a real foreign key
-- [ ] Let the jump form pick tags, add a starter tag set & manage tags in Settings (the tag port & adapters are built)
-- [ ] Build an `EquipmentRepository` port & adapters (the tables already exist)
 - [ ] Add jump partners to the jump repository (the table already exists)
 - [ ] Save reviewed scans with 1 multi-row `INSERT` (a `createMany` method), so a review saves all or nothing
 - [ ] Seed the `drop_zones` catalogue with UK drop zones & their coordinates, & add a way to add a missing one
@@ -18,7 +16,7 @@ This is the running list of what's left to build, gathered from the frontend rev
 ## Sign-in
 
 - [ ] Write ADR 0002 choosing between Auth.js v5 (still in beta) & Better Auth for Microsoft Entra ID
-- [ ] Implement sign-in, create the `users` row on 1st sign-in & replace `getCurrentUserId()`
+- [ ] Implement sign-in, create the `users` row & add the starter tags on 1st sign-in, then replace `getCurrentUserId()`
 - [ ] Protect routes with `proxy.ts` (Next.js 16's renamed middleware) & the `AUTH_ALLOWED_USER_IDS` allowlist
 
 ## Scanning pages
@@ -63,6 +61,12 @@ This is the running list of what's left to build, gathered from the frontend rev
 
 ## Recently done
 
+- [x] ADR 0003 drafted: licences, grades & sign-offs stored as dated rows in 2 new tables
+- [x] Gear: an `EquipmentRepository` with both adapters, the Gear pages on real data & a gear picker in the jump form, where your last jump's kit carries over
+- [x] A jump & its tags are saved in 1 SQL statement, so they're stored together or not at all
+- [x] Retiring tags, with a one-tap tidy-up for old progression tags (migration 0001 adds `tags.retired_at`)
+- [x] Zod kept out of the browser bundle
+- [x] Tags you can use: a picker in the jump form (discipline & event tags carry over), a starter set & tag management in Settings
 - [x] `TagRepository` port with in-memory & Drizzle adapters, checked by shared contract tests
 - [x] Minimum opening heights confirmed against Operations Manual Section 8, so 3,000 ft for B licence & below & 2,500 ft for C licence & above
 - [x] Architecture diagrams updated for Next.js 16 & the built frontend

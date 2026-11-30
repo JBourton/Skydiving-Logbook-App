@@ -36,7 +36,7 @@ The codebase is organised in four concentric layers, with imports allowed only i
 - **`adapters/`** holds concrete implementations of those interfaces. There is typically one production adapter per port (for example `adapters/db/drizzle-jump-repository.ts`) and one in-memory adapter (`adapters/memory/jump-repository.ts`) that the tests and demo mode share.
 - **`app/`** and **`components/`** are the Next.js routes and React UI. They consume `ports/` via a composition root and never import from `adapters/` directly.
 
-Two seams in `src/lib/` keep the edges honest. `services.ts` is the composition root: `DATA_SOURCE=demo` makes it hand out the in-memory adapters seeded with a sample logbook, so the whole UI runs with no database. `current-user.ts` is the only place a page gets a `userId`, so sign-in replaces one function. Features whose ports don't exist yet (gear, partners, weather, OCR drafts) read from `getPreviewOnlyData()`, which returns sample data in demo mode and empty values otherwise; each field is deleted as its port lands.
+Two seams in `src/lib/` keep the edges honest. `services.ts` is the composition root: `DATA_SOURCE=demo` makes it hand out the in-memory adapters seeded with a sample logbook, so the whole UI runs with no database. `current-user.ts` is the only place a page gets a `userId`, so sign-in replaces one function. Features whose ports don't exist yet (partners, weather, OCR drafts, progression) read from `getPreviewOnlyData()`, which returns sample data in demo mode and empty values otherwise; each field is deleted as its port lands.
 
 This is the ports-and-adapters (a.k.a. hexagonal) pattern. It is the single most important architectural decision in this repo. See [`adr/0001-ports-and-adapters.md`](adr/0001-ports-and-adapters.md).
 
@@ -62,7 +62,8 @@ Notable design choices:
 
 - **Every user-owned row has `user_id`.** No exceptions. Today this is enforced by convention, review and the shared repository contract tests; a lint rule is planned once Biome is set up.
 - **`jumps` is append-mostly.** Edits are allowed (handwritten logbooks have errors too), but every jump has `created_at`, `updated_at`, and a soft-delete `archived_at`. Hard deletes are admin-only and out of scope.
-- **`tags` are user-owned.** A canonical seed set is inserted on first login per user, but users can rename, delete, and add freely. Code never references tags by numeric ID; always by `canonical_key` (e.g. `aff-1`, `fs-1`).
+- **`tags` are user-owned.** A starter set, defined with the other tag rules (carry-over to the next jump and retirement suggestions) in `src/domain/tag-rules.ts`, is added from Settings today and will be added on first sign-in once auth exists. Users can rename, retire, delete, and add freely; a retired tag (`retired_at` set) is hidden from the jump form but stays on past jumps. Code never references tags by ID or name; always by `canonical_key` (e.g. `aff-1`, `fs`), which survives a rename.
+- **A jump and its links are saved in one statement.** `JumpRepository.create` and `update` write `jump_tags` and `jump_equipment` in the same SQL statement as the jump, using data-modifying CTEs, so Postgres stores all of it or none of it. Neon's HTTP driver can't hold a transaction open, and a single statement doesn't need one. Nothing else writes those link tables, and the in-memory adapters share one store (`src/adapters/memory/store.ts`) for the same reason.
 - **`jump_partners` references other users by `user_id` if they exist on the platform, otherwise stores a free-text name.** This is how the multi-user-ready model handles the "I jumped with a friend who isn't on the app" case.
 - **Photos are stored in object storage, not the database.** The `jump_photos` table holds R2 keys and metadata; bytes live in R2.
 
@@ -157,5 +158,6 @@ The `adr/` directory holds Architecture Decision Records — short markdown file
 Current ADRs:
 
 - [0001 — Ports and adapters architecture](adr/0001-ports-and-adapters.md)
+- [0003 — Progression tables](adr/0003-progression-tables.md) (proposed)
 
 Add a new ADR whenever a decision is non-obvious, expensive to reverse or one a future maintainer (or a future you) might second-guess.

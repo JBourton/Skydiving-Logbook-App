@@ -110,6 +110,7 @@ export const tags = pgTable('tags', {
   category: tagCategory('category').notNull().default('custom'),
   canonicalKey: text('canonical_key'),
   colour: text('colour'),
+  retiredAt: timestamp('retired_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true })
     .notNull().defaultNow(),
 }, (table) => ({

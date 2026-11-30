@@ -7,8 +7,9 @@ import { daysBetween } from '~/domain/calendar-date'
 import { currencySettings, currencyStatus, disciplineRecency } from '~/domain/currency'
 import { jumpsOnThisDay, jumpsPerDay, lastJumpDate, personalBests, rollingTotals, totalFreefallSeconds } from '~/domain/logbook-insights'
 import { licenceRoute } from '~/domain/progression'
-import { formatDate, formatDaysAgo, formatDuration, formatFeet, formatLongDate, pluralise } from '~/lib/format'
-import { gearKindNames, type LogbookView, lastJumpDateByDiscipline, loadLogbook, minimumOpeningFtFor, progressionSnapshotFor, totalJumpCount } from '~/lib/logbook-view'
+import { equipmentKindLabels, formatDate, formatDaysAgo, formatDuration, formatFeet, formatLongDate, pluralise } from '~/lib/format'
+import { equipmentName } from '~/domain/equipment'
+import { equipmentUsage, type LogbookView, lastJumpDateByDiscipline, loadLogbook, minimumOpeningFtFor, progressionSnapshotFor, totalJumpCount } from '~/lib/logbook-view'
 import { getServices } from '~/lib/services'
 
 const todaySettings = {
@@ -54,7 +55,9 @@ function Dashboard({ view }: { view: LogbookView }) {
   const rolling = rollingTotals(view.jumps, view.today)
   const bests = personalBests(view.jumps)
   const onThisDay = jumpsOnThisDay(view.jumps, view.today)
-  const activeGear = view.previewOnly.gear.filter((item) => !item.retired).sort((a, b) => b.jumpIds.length - a.jumpIds.length)
+  const gearUsage = equipmentUsage(view)
+  const jumpsWith = (itemId: string) => gearUsage.get(itemId)?.jumpCount ?? 0
+  const activeGear = view.equipment.filter((item) => item.retiredAt === null).sort((a, b) => jumpsWith(b.id) - jumpsWith(a.id))
 
   return (
     <>
@@ -112,9 +115,10 @@ function Dashboard({ view }: { view: LogbookView }) {
                 {activeGear.slice(0, todaySettings.gearItems).map((item) => (
                   <li key={item.id} className="flex items-baseline justify-between gap-4">
                     <span>
-                      {item.make} {item.model} <span className="text-meta text-ink-soft">{gearKindNames[item.kind].toLowerCase()}</span>
+                      {equipmentName(item) || equipmentKindLabels[item.kind]}{' '}
+                      {equipmentName(item) ? <span className="text-meta text-ink-soft">{equipmentKindLabels[item.kind].toLowerCase()}</span> : null}
                     </span>
-                    <span className="font-bold">{pluralise(item.jumpIds.length, 'jump')}</span>
+                    <span className="font-bold">{pluralise(jumpsWith(item.id), 'jump')}</span>
                   </li>
                 ))}
               </ul>

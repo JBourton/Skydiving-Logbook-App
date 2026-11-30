@@ -24,7 +24,7 @@ The landing page leads with the next jump number & a single button to log it, si
 
 ### Logging a jump in a few taps
 
-The form in the middle phone above carries over the drop zone, aircraft, heights & canopy from the previous jump, so a typical entry is the jump number & a couple of taps. Common exit heights are a single tap, the delay can be estimated from the heights, & a warning appears straight away if the deploy height is at or below the minimum opening height for your licence.
+The form in the middle phone above carries over the drop zone, aircraft, heights & canopy from the previous jump, along with its discipline & event tags & the gear you used, so a typical entry is the jump number & a couple of taps. Common exit heights are a single tap, the delay can be estimated from the heights, & a warning appears straight away if the deploy height is at or below the minimum opening height for your licence.
 
 ### A logbook that reads like the paper one
 
@@ -71,7 +71,7 @@ The interface is tuned for glare. Every piece of text that matters clears a 7:1 
 
 ## Try it in 2 minutes
 
-You'll need Node.js 24 & pnpm 11, & nothing else for demo mode.
+You'll need Node.js 24 & pnpm 12, & nothing else for demo mode.
 
 ```bash
 git clone https://github.com/JBourton/Skydiving-Logbook-App.git
@@ -94,8 +94,8 @@ To use a real database, remove `DATA_SOURCE` from `.env.local`, then add `DATABA
 | Today, stats & year in review | Built | Currency, rolling totals, heatmap & personal bests |
 | Licence progression & currency | Built | Licence & grades come from sample data until they can be stored |
 | JSON backup | Built | `/api/export` |
-| Tags & per-discipline currency | Partly built | Stored & read through their own repository, with tagging in the jump form next |
-| Gear & per-item history | Designed | Needs an equipment repository |
+| Tags & per-discipline currency | Built | Tick tags as you log, start from a starter set, retire old ones & manage them in Settings |
+| Gear & per-item history | Built | Track what you own, tick it as you log & see every jump each piece has been on |
 | Scanning logbook pages | Designed | Needs OCR & storage adapters, plus a table for uploaded pages |
 | Jump partners & weather (beta) | Designed | Each needs its own port |
 | Sign-in with Microsoft Entra ID | Planned | Library choice pending in ADR 0002 |
@@ -105,19 +105,19 @@ To use a real database, remove `DATA_SOURCE` from `.env.local`, then add `DATABA
 
 ## How it's built
 
-The app follows a ports-and-adapters architecture, so every external service sits behind an interface & can be replaced by writing a single new adapter. Free tiers & student credits expire, & consequently no provider is allowed to leak past its adapter into the rest of the code. [ADR 0001](docs/adr/0001-ports-and-adapters.md) records the reasoning & [ARCHITECTURE.md](docs/ARCHITECTURE.md) covers the detail.
+The app follows a ports-and-adapters architecture, so every external service sits behind an interface & can be replaced by writing a single new adapter. Free tiers & student credits expire, & consequently no provider is allowed to leak past its adapter into the rest of the code. A jump, its tags & its gear are saved in a single SQL statement, so they're stored together or not at all without needing a transaction. [ADR 0001](docs/adr/0001-ports-and-adapters.md) records the reasoning & [ARCHITECTURE.md](docs/ARCHITECTURE.md) covers the detail.
 
 ### System architecture
 
 <p align="center"><img src="docs/architecture_diagrams/skydive_log_system_architecture.svg" alt="System architecture diagram" width="85%"></p>
 
-The diagram follows a request from the browser to the data. The Next.js 16 app reaches the database only through the repository layer, which `lib/services.ts` wires together. Green boxes exist today & dashed grey boxes are planned, so at the moment Neon Postgres is the only external service in use, & 4 of its 9 tables (jumps, drop zones, tags & the links between jumps & tags) are wired up. Sign-in, OCR & photo storage will each arrive as an adapter behind its own port, which keeps every page unaware of the provider behind it.
+The diagram follows a request from the browser to the data. The Next.js 16 app reaches the database only through the repository layer, which `lib/services.ts` wires together. Green boxes exist today & dashed grey boxes are planned, so at the moment Neon Postgres is the only external service in use, & 6 of its 9 tables (jumps, drop zones, tags, gear & the links from jumps to both) are wired up. Sign-in, OCR & photo storage will each arrive as an adapter behind its own port, which keeps every page unaware of the provider behind it.
 
 ### Ports & adapters
 
 <p align="center"><img src="docs/architecture_diagrams/skydive_log_ports_and_adapters.svg" alt="Ports and adapters diagram" width="85%"></p>
 
-This diagram zooms in on the code itself. On the left, imports only ever point downwards, so the pure domain rules at the bottom never depend on Next.js, the database or a provider. On the right, the adapters implement the port interfaces & the same contract tests run against both, with the Drizzle adapter tested on PGlite (Postgres compiled to run in-process) & the in-memory adapter doubling as the engine behind demo mode. The grey box is the next phase, which adds ports for gear, progression, OCR & storage.
+This diagram zooms in on the code itself. On the left, imports only ever point downwards, so the pure domain rules at the bottom never depend on Next.js, the database or a provider. On the right, the adapters implement the port interfaces & the same contract tests run against both, with the Drizzle adapter tested on PGlite (Postgres compiled to run in-process) & the in-memory adapter doubling as the engine behind demo mode. The grey box is the next phase, which adds ports for progression, OCR & storage.
 
 ### Stack
 
@@ -166,7 +166,7 @@ docs/               # architecture, ADRs, diagrams, roadmap & screenshots
 | `pnpm db:generate` | Generates a migration from schema changes |
 | `pnpm db:migrate` | Applies pending migrations |
 
-`pnpm test` runs 69 tests covering the British Skydiving rules, the logbook statistics & the repository contracts, which run against both adapters. Design tokens live in `src/app/globals.css`, & Tailwind's default palette & type scale are cleared so only the tokens can be used. If you're an AI coding assistant, read [AGENTS.md](AGENTS.md) 1st.
+`pnpm test` runs 103 tests covering the British Skydiving rules, the logbook statistics & the repository contracts, which run against both adapters. Every tag rule, from the starter set to which tags carry over to the next jump & which old ones to suggest retiring, lives in `src/domain/tag-rules.ts`. Design tokens live in `src/app/globals.css`, & Tailwind's default palette & type scale are cleared so only the tokens can be used. If you're an AI coding assistant, read [AGENTS.md](AGENTS.md) 1st.
 
 ## Licence
 
