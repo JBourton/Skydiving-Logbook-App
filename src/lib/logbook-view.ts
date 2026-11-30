@@ -1,7 +1,8 @@
 import { addMonths } from '~/domain/calendar-date'
+import { minimumOpeningHeightFt } from '~/domain/deploy-altitude'
 import type { DropZone } from '~/domain/drop-zone'
 import type { Jump } from '~/domain/jump'
-import type { ProgressionSnapshot } from '~/domain/progression'
+import type { LicenceLevel, ProgressionSnapshot } from '~/domain/progression'
 import { getCurrentUserId } from '~/lib/current-user'
 import type { GearKind, PreviewOnlyData } from '~/lib/demo-data'
 import { todayIsoDate } from '~/lib/format'
@@ -66,6 +67,15 @@ export function progressionSnapshotFor(view: LogbookView): ProgressionSnapshot {
     jumpsInLast2Months: view.jumps.filter((jump) => jump.date > twoMonthsAgo).length,
     jumpsInLast12Months: view.jumps.filter((jump) => jump.date > twelveMonthsAgo).length,
   }
+}
+
+/** The licence safety rules are judged against. Until the licence is stored, A is assumed. */
+export function licenceForRules(view: LogbookView): LicenceLevel {
+  return view.previewOnly.profile.licence ?? 'A'
+}
+
+export function minimumOpeningFtFor(view: LogbookView): number {
+  return minimumOpeningHeightFt[licenceForRules(view)]
 }
 
 /** Most recent jump date per discipline tag, for the per-discipline currency countdowns. */

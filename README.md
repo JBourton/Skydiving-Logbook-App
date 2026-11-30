@@ -1,145 +1,139 @@
-# Skydiving Logbook App
+<h1 align="center">Skydiving Logbook App</h1>
 
-An interactive digital skydiving logbook. Scan handwritten logbook pages, review extracted data, save securely and explore your jumping history through a dashboard built for skydivers.
+<p align="center">A private digital logbook for skydivers, designed to be read on the ground in bright sun & to turn a paper logbook into something you can actually explore.</p>
 
-> **Status:** early development. The repository layer and the frontend are in place, and the whole UI runs on sample data in demo mode. Sign-in, OCR and photo storage are still to come. Single-user by default; designed for multi-user from day one.
+<p align="center">
+  <img src="docs/screenshots/phones.png" alt="Three phone screens from the app showing the Today dashboard, the form for logging a jump and the review screen for a scanned logbook page" width="100%">
+</p>
 
----
+> **Early development.** The frontend & repository layer are built & the whole app runs on sample data in demo mode, whilst sign-in, OCR & photo storage are still to come. It deploys for 1 user, however the data model has been multi-user since the 1st migration.
 
-## Overview
+## Why it exists
 
-`skydive-log` is a personal logbook application built around three ideas:
+A paper logbook records every jump faithfully, however it makes simple questions surprisingly hard to answer. How current am I, how close is my next licence & how have my canopy sizes changed are all things the book holds but can't tell you. This app digitises the logbook & answers those questions automatically, whilst the paper book stays the record everything can be checked against.
 
-1. **OCR-first ingest.** Photograph a logbook page; an LLM-based vision pipeline extracts each jump into structured fields. Every extracted jump goes through a side-by-side human review screen before it's committed.
-2. **A dashboard worth opening.** Currency tracking, rolling totals, progression toward British Skydiving licences and grades, a year-in-review experience, and personal-best surfacing. Beta features (drop-zone globe, jump-partner graph, weather) live in their own zone so the core stays polished.
-3. **Production-grade by construction.** Ports-and-adapters architecture, every external service swappable, multi-user-ready schema from the first migration, type-safe end-to-end.
+It's also a portfolio project, so the authentication, architecture & tooling choices are deliberately the industry-relevant ones over the quickest to build.
 
-This is also a portfolio project: the auth, observability, and infrastructure choices are deliberately industry-relevant.
+## A quick tour
 
-## Features
+### Today, at a glance
 
-### Working now
+<img src="docs/screenshots/today.png" alt="The Today dashboard on a laptop, with the log jump button, recent jumps drawn as altitude bars, currency and progress towards a B licence" width="100%">
 
-- Manual jump entry, with drop zone, aircraft, heights and canopy carried over from the previous jump, one-tap exit altitudes, a delay estimate and live deploy-altitude warnings
-- Logbook with search and filters (text, drop zone, tag, date range), a page per jump, editing, and archiving (soft delete)
-- Today dashboard: currency, recent jumps, a 12-month activity heatmap, rolling 30/90/365-day totals, personal bests and "on this day"
-- British Skydiving progression: the A to D licence route, prerequisites for JM1, CT1, CT2, CT3, FS1, FF1, CF1 and TR1, and sign-off checklists for the next licence
-- Stats: totals, freefall time and distance, a cumulative jumps chart, breakdowns by drop zone, aircraft and canopy size, all filterable by date range
-- Year in review, and a drop-zone globe in the beta zone
-- JSON backup export at `/api/export`
-- Demo mode: the full app on the in-memory adapters with a 63-jump sample logbook (`DATA_SOURCE=demo`)
-- Domain rules and shared repository contracts tested with Vitest, against both the in-memory adapters and PGlite
+The landing page leads with the next jump number & a single button to log it, since that's what matters between loads. Currency, recent jumps, the last 12 months of activity & the route to the next licence sit underneath. The bars across the top are recent jumps drawn to scale, with a solid bar for freefall from exit to deploy & a thin line for the canopy ride down.
 
-### Designed, waiting on a port or migration
+### Logging a jump in a few taps
 
-These screens are built and show sample data in demo mode. With real data they show an empty state until their store exists.
+The form in the middle phone above carries over the drop zone, aircraft, heights & canopy from the previous jump, so a typical entry is the jump number & a couple of taps. Common exit heights are a single tap, the delay can be estimated from the heights, & a warning appears straight away if the deploy height is at or below the minimum opening height for your licence.
 
-| Feature | Needs |
-| --- | --- |
-| Tags on jumps, tag management | a `TagRepository` port |
-| Equipment inventory and per-item jump history | an `EquipmentRepository` port |
-| Licence and grades, sign-offs, your own goals | a progression table and port |
-| OCR import: photo, drafts, review, save | `OcrProvider` and `StorageProvider` ports, plus a table for uploaded pages (`jumps.ocr_source_id` has nothing to point at yet) |
-| Jump-partner graph (beta) | partners on the jump repository, or a new port |
-| Weather on jump days (beta) | a weather port |
+### A logbook that reads like the paper one
 
-### Planned
+<img src="docs/screenshots/logbook.png" alt="The logbook laid out in paper logbook columns with jump number, date, drop zone, aircraft, exit, deploy, delay and canopy" width="100%">
 
-- Sign-in with Microsoft Entra ID (library choice to be recorded in ADR 0002)
-- British Skydiving-format PDF export for licence applications (beta)
-- iCalendar feed for currency-expiry reminders (beta)
-- A contact form, if the app ever goes public
+On a wide screen the logbook lines up into the same columns as a paper logbook, whilst on a phone each jump collapses into a compact row. Search & filters cover notes, drop zones, tags & dates, & incomplete entries are flagged so they're easy to finish later.
 
-## Tech stack
+### Every jump, drawn
 
-| Layer | Choice | Swap target |
-| --- | --- | --- |
-| Framework | Next.js 16 (App Router) + TypeScript | SvelteKit, Remix |
-| Styling | Tailwind CSS v4 with design tokens; shadcn/ui when a primitive needs it | — |
-| Auth | Microsoft Entra ID (Auth.js v5 or Better Auth, see ADR 0002) | Auth0, Clerk, Google OIDC |
-| Database | PostgreSQL (Neon) via Drizzle ORM | Supabase, Azure PG, self-hosted |
-| Object storage | Cloudflare R2 (S3-compatible) | Azure Blob, Backblaze B2, MinIO |
-| OCR | Google Gemini 2.5 Flash | Claude Sonnet vision, Azure Document Intelligence |
-| Validation | Zod, at the app boundary | — |
-| Secrets | Doppler | provider env vars |
-| Errors | Sentry (planned) | — |
-| Hosting | Vercel Hobby (planned) | Cloudflare Pages, Azure Static Web Apps |
-| Package manager | pnpm | — |
-| Tests | Vitest, with Playwright planned | — |
-| Lint/format | Biome (planned) | ESLint + Prettier |
+<img src="docs/screenshots/jump.png" alt="A single jump page with an altimeter tape showing exit, freefall and deploy heights and a red low deploy warning" width="100%">
 
-The external services (database, storage, OCR, identity) each sit behind a port, so swapping one is a single new adapter — see [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). Changing the framework or styling would be a rewrite, not a swap.
+Each jump has its own page with an altimeter-style tape showing exit, freefall & deploy heights. The red line marks the British Skydiving minimum opening height, which is 3,000 ft for B licence & below & 2,500 ft for C licence & above. Because that minimum is the height by which the canopy has to be fully open, a pull right at the minimum is flagged as well.
 
-## Prerequisites
+### Scanning a paper logbook
 
-- Node.js 24 (pinned in `.nvmrc`)
-- pnpm 11 (`devEngines` in `package.json` downloads the right version if needed)
-- Nothing else for demo mode
-- For real data: a Neon project, or any PostgreSQL 15+ instance
-- For later milestones: a Microsoft Entra ID app registration, a Google AI Studio API key and a Cloudflare R2 bucket
+<img src="docs/screenshots/scan-review.png" alt="The review screen with a photographed logbook page on the left and the jumps read from it on the right, one flagged with a one tap fix" width="100%">
 
-## Getting started
+A photographed page is read by an AI vision model, however nothing reaches the logbook until each jump has been checked against the photo. Likely misreads come with a 1-tap fix, such as a deploy height that has lost a zero or a jump number that couldn't be read. The review screen works with sample data today, whilst the OCR service itself is still to be connected.
+
+### The route to your next licence
+
+<img src="docs/screenshots/progress.png" alt="Licence progression drawn as a magenta flight plan through the A, B, C and D licences, with discipline grades alongside" width="100%">
+
+Progression is drawn as a flight plan through the A to D licences. Each requirement is checked against the logbook where it can be & marked for an instructor's sign-off where it can't, following the British Skydiving Operations Manual, so a B licence needs 50 jumps, CT1 & JM1.
+
+### Stats, a globe & a year in review
+
+<img src="docs/screenshots/stats.png" alt="A 12 month activity heatmap above a cumulative jumps chart marking where the logbook passed 50 jumps" width="100%">
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/globe.png" alt="A wireframe globe with drop zones pinned and sized by number of jumps"></td>
+    <td width="50%"><img src="docs/screenshots/year-in-review.png" alt="The year in review page showing the year's jumps and freefall time in large type"></td>
+  </tr>
+</table>
+
+Stats cover totals, freefall time & distance, rolling 30, 90 & 365-day windows, personal bests & breakdowns by drop zone, aircraft & canopy size. The beta zone adds a globe of drop zones & a jump-partner graph, & the year in review turns each year into a handful of big numbers.
+
+### Light first, dark when you want it
+
+<img src="docs/screenshots/light-and-dark.png" alt="The same jump page on two phones, one in light mode and one in dark mode" width="100%">
+
+The interface is tuned for glare. Every piece of text that matters clears a 7:1 contrast ratio, the only typeface is B612, which Airbus designed for cockpit displays, & navigation uses words because an icon in bright sun is a guess. I chose a single accent colour, the magenta avionics use for the route being flown, & reserved it for progress towards the next licence so it always means the same thing. Dark mode is a toggle for the drive home.
+
+## Try it in 2 minutes
+
+You'll need Node.js 24 & pnpm 11, & nothing else for demo mode.
 
 ```bash
 git clone https://github.com/JBourton/Skydiving-Logbook-App.git
 cd Skydiving-Logbook-App
 pnpm install
-
-# demo mode is switched on in the template
-cp .env.example .env.local
-
+cp .env.example .env.local   # demo mode is switched on in the template
 pnpm dev
 ```
 
-Open <http://localhost:3000>.
+Then open <http://localhost:3000>. Demo mode runs the whole app on an in-memory sample logbook, so it needs no database & anything you log disappears when the server restarts.
 
-To use your own database instead, remove `DATA_SOURCE` from `.env.local`, set `DATABASE_URL` and `DEV_USER_ID` (your row's `id` in the `users` table), run `pnpm db:migrate`, then `pnpm dev`. `DEV_USER_ID` is ignored in production; real sign-in replaces it.
+To use a real database, remove `DATA_SOURCE` from `.env.local`, then add `DATABASE_URL` & `DEV_USER_ID` (the `id` of your row in the `users` table) before running `pnpm db:migrate` & `pnpm dev`. `DEV_USER_ID` only works in development, so a deploy without sign-in can't expose a real logbook.
 
-## Scripts
+## What's built & what's next
 
-| Command | What it does |
-| --- | --- |
-| `pnpm dev` | Next.js dev server with hot reload |
-| `pnpm build` | Production build |
-| `pnpm start` | Run the production build |
-| `pnpm typecheck` | Generates Next's route types, then a TypeScript no-emit check across the repo |
-| `pnpm test` | Vitest unit and contract tests |
-| `pnpm test:watch` | Vitest in watch mode |
-| `pnpm db:generate` | Generate a Drizzle migration from schema changes |
-| `pnpm db:migrate` | Apply pending migrations |
+| Area | Status | Notes |
+| --- | --- | --- |
+| Logging, editing & archiving jumps | Built | Sticky defaults, 1-tap heights, live safety warnings |
+| Logbook, search & filters | Built | Paper-logbook columns on wide screens |
+| Today, stats & year in review | Built | Currency, rolling totals, heatmap & personal bests |
+| Licence progression & currency | Built | Licence & grades come from sample data until they can be stored |
+| JSON backup | Built | `/api/export` |
+| Tags & per-discipline currency | Designed | Needs a tag repository |
+| Gear & per-item history | Designed | Needs an equipment repository |
+| Scanning logbook pages | Designed | Needs OCR & storage adapters, plus a table for uploaded pages |
+| Jump partners & weather (beta) | Designed | Each needs its own port |
+| Sign-in with Microsoft Entra ID | Planned | Library choice pending in ADR 0002 |
+| PDF export & currency calendar (beta) | Planned | |
 
-`lint` and `format` (Biome), `test:e2e` (Playwright) and `db:studio` arrive with their tools.
+*Designed* means the screen is built & shows sample data in demo mode, whilst with real data it shows an empty state until its store exists. The full running list lives in [docs/ROADMAP.md](docs/ROADMAP.md).
 
-## Frontend design
+## How it's built
 
-The interface is built to be read on the ground, in bright sun, between loads.
-
-- **Light first.** Blue-black ink on white, and every piece of text that matters clears 7:1 contrast (WCAG AAA). Dark mode is a toggle, stored in a cookie so the first paint is already right.
-- **One typeface.** B612, which Airbus designed for cockpit displays read under glare and vibration. Two weights only.
-- **One accent.** Glass-cockpit magenta, the colour avionics use for the route being flown, marks progress towards your next licence and keyboard focus. Altimeter red is reserved for safety warnings.
-- **The altitude profile.** Every jump is drawn as a solid bar from exit to deploy, then a thin line for the canopy ride. It appears in logbook rows, as the dashboard skyline and the logo, and as a labelled altimeter tape on each jump.
-- **No cards, no icon set.** Structure comes from space and tone, and navigation is words.
-- **Responsive to its container.** The logbook switches to paper-logbook columns based on the space it's given (a container query), not the window size.
-
-Design tokens live in `src/app/globals.css`. Tailwind's default palette and type scale are cleared, so only the tokens can be used.
-
-## Architecture diagrams
-
-Two diagrams summarise the system design. Both live in [`docs/architecture_diagrams/`](docs/architecture_diagrams/). The system diagram's "Next.js 15" label predates the move to Next.js 16.
+The app follows a ports-and-adapters architecture, so every external service sits behind an interface & can be replaced by writing a single new adapter. Free tiers & student credits expire, & consequently no provider is allowed to leak past its adapter into the rest of the code. [ADR 0001](docs/adr/0001-ports-and-adapters.md) records the reasoning & [ARCHITECTURE.md](docs/ARCHITECTURE.md) covers the detail.
 
 ### System architecture
 
-![System architecture diagram](docs/architecture_diagrams/skydive_log_system_architecture.svg)
+<p align="center"><img src="docs/architecture_diagrams/skydive_log_system_architecture.svg" alt="System architecture diagram" width="85%"></p>
 
-Shows the overall system: Next.js app, ports/adapters, external services (Neon/PostgreSQL, Cloudflare R2, Gemini OCR, Microsoft Entra ID), and data flow from a scanned logbook page through extraction, review, and committed storage.
+The diagram follows a request from the browser to the data. The Next.js 16 app reaches the database only through the repository layer, which `lib/services.ts` wires together. Green boxes exist today & dashed grey boxes are planned, so at the moment Neon Postgres is the only external service in use, & only 2 of its 9 tables (jumps & drop zones) are wired up. Sign-in, OCR & photo storage will each arrive as an adapter behind its own port, which keeps every page unaware of the provider behind it.
 
-### Ports and adapters
+### Ports & adapters
 
-![Ports and adapters diagram](docs/architecture_diagrams/skydive_log_ports_and_adapters.svg)
+<p align="center"><img src="docs/architecture_diagrams/skydive_log_ports_and_adapters.svg" alt="Ports and adapters diagram" width="85%"></p>
 
-Shows the hexagonal layout: domain core surrounded by port interfaces, with concrete adapters (Drizzle, R2, Gemini, Entra) plugged in at the edges. Illustrates the dependency direction — adapters depend on ports, never the reverse.
+This diagram zooms in on the code itself. On the left, imports only ever point downwards, so the pure domain rules at the bottom never depend on Next.js, the database or a provider. On the right, the adapters implement the port interfaces & the same contract tests run against both, with the Drizzle adapter tested on PGlite (Postgres compiled to run in-process) & the in-memory adapter doubling as the engine behind demo mode. The grey box is the next phase, which adds ports for tags, gear, progression, OCR & storage.
 
-## Project structure
+### Stack
+
+| Layer | Choice | Could be swapped for |
+| --- | --- | --- |
+| Framework | Next.js 16 (App Router) & TypeScript | |
+| Styling | Tailwind CSS v4 with design tokens | |
+| Database | PostgreSQL on Neon, via Drizzle ORM | Supabase, Azure PG, self-hosted |
+| Object storage | Cloudflare R2 (planned) | Azure Blob, Backblaze B2, MinIO |
+| OCR | Google Gemini 2.5 Flash (planned) | Claude Sonnet vision, Azure Document Intelligence |
+| Sign-in | Microsoft Entra ID (planned) | Auth0, Clerk, Google OIDC |
+| Validation | Zod, at the app boundary | |
+| Tests | Vitest, with Playwright planned | |
+| Hosting | Vercel Hobby (planned) | Cloudflare Pages, Azure Static Web Apps |
+
+### Project structure
 
 ```
 src/
@@ -148,46 +142,38 @@ src/
     (marketing)/    # public routes: sign in, about, contact
     api/export/     # JSON backup
   components/       # React components, server components by default
-  domain/           # pure business logic, no I/O: BS progression, currency, stats, dates
+  domain/           # pure rules with no I/O: BS progression, currency, opening heights, stats
   ports/            # interfaces describing what the app needs from outside
   adapters/
-    db/             # Drizzle schema and Neon-backed repositories
-    memory/         # in-memory repositories for tests and demo mode
-  lib/              # composition root (services.ts), user seam, form schema, formatting, demo data
-  test-support/     # PGlite harness and the shared repository contracts
+    db/             # Drizzle schema & Neon-backed repositories
+    memory/         # in-memory repositories for tests & demo mode
+  lib/              # composition root, user seam, form schema, formatting, demo data
+  test-support/     # PGlite harness & the shared repository contracts
 drizzle/            # generated SQL migrations
-docs/
-  ARCHITECTURE.md   # deep architectural overview
-  adr/              # Architecture Decision Records
-  architecture_diagrams/
+docs/               # architecture, ADRs, diagrams, roadmap & screenshots
 ```
 
-See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the rationale behind this layout.
+## Development
 
-## Deployment
+| Command | What it does |
+| --- | --- |
+| `pnpm dev` | Dev server with hot reload |
+| `pnpm build` | Production build |
+| `pnpm start` | Runs the production build |
+| `pnpm typecheck` | Generates Next's route types, then type-checks the repo |
+| `pnpm test` | Unit & contract tests |
+| `pnpm test:watch` | Tests in watch mode |
+| `pnpm db:generate` | Generates a migration from schema changes |
+| `pnpm db:migrate` | Applies pending migrations |
 
-The planned target is Vercel (free Hobby tier), with Cloudflare Pages and Azure Static Web Apps as fallbacks. Nothing is deployed yet, and there are no CI or deploy workflows in the repo yet. A demo deployment with `DATA_SOURCE=demo` is safe to make public, since it has no access to real data.
-
-Environment variables are documented in [`.env.example`](./.env.example).
-
-## Roadmap
-
-Progress is tracked in [GitHub Issues](../../issues). A `docs/ROADMAP.md` is still to be written.
-
-## Contributing
-
-This is a single-developer project for now. If you're an AI coding assistant, read [`AGENTS.md`](AGENTS.md) first.
-
-## Security
-
-To report a vulnerability, please open a private security advisory on this GitHub repository rather than a public issue.
+`pnpm test` runs 55 tests covering the British Skydiving rules, the logbook statistics & the repository contracts, which run against both adapters. Design tokens live in `src/app/globals.css`, & Tailwind's default palette & type scale are cleared so only the tokens can be used. If you're an AI coding assistant, read [AGENTS.md](AGENTS.md) 1st.
 
 ## Licence
 
-TBD. The project will be source-available; the licence file will be added before any third-party contribution is accepted.
+TBD. The project will be source-available, & the licence file will be added before any third-party contribution is accepted. To report a vulnerability, please open a private security advisory on this repository.
 
 ## Acknowledgements
 
 - British Skydiving for the progression frameworks the app encodes
-- Airbus and the B612 project for the typeface (SIL Open Font License)
+- Airbus & the B612 project for the typeface, released under the SIL Open Font License
 - The open-source community behind every package in `package.json`

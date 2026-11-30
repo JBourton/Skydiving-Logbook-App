@@ -8,7 +8,7 @@ import { currencySettings, currencyStatus, disciplineRecency } from '~/domain/cu
 import { jumpsOnThisDay, jumpsPerDay, lastJumpDate, personalBests, rollingTotals, totalFreefallSeconds } from '~/domain/logbook-insights'
 import { licenceRoute } from '~/domain/progression'
 import { formatDate, formatDaysAgo, formatDuration, formatFeet, formatLongDate, pluralise } from '~/lib/format'
-import { gearKindNames, type LogbookView, lastJumpDateByDiscipline, loadLogbook, progressionSnapshotFor, totalJumpCount } from '~/lib/logbook-view'
+import { gearKindNames, type LogbookView, lastJumpDateByDiscipline, loadLogbook, minimumOpeningFtFor, progressionSnapshotFor, totalJumpCount } from '~/lib/logbook-view'
 import { getServices } from '~/lib/services'
 
 const todaySettings = {
@@ -65,7 +65,7 @@ function Dashboard({ view }: { view: LogbookView }) {
             <CurrencySummary view={view} />
           </Section>
           <Section title="Recent jumps" action={<TextLink href="/jumps">Logbook</TextLink>}>
-            <JumpList rows={view.rowsNewestFirst(view.jumps).slice(0, todaySettings.recentJumps)} />
+            <JumpList rows={view.rowsNewestFirst(view.jumps).slice(0, todaySettings.recentJumps)} minimumOpeningFt={minimumOpeningFtFor(view)} />
           </Section>
           <Section title="The last 12 months" description="Each square is a day. The darker it is, the more jumps.">
             <ActivityHeatmap jumpsPerDay={jumpsPerDay(view.jumps)} endDate={view.today} />
@@ -135,7 +135,7 @@ function Skyline({ view }: { view: LogbookView }) {
       <div className="flex h-28 items-end gap-[7px]">
         {recentJumps.map((jump, index) => (
           <div key={jump.id} className={index < hiddenOnPhones ? 'hidden sm:block' : ''}>
-            <JumpProfile exitAltitudeFt={jump.exitAltitudeFt} deployAltitudeFt={jump.deployAltitudeFt} height={112} label={`Jump ${jump.jumpNumber}`} />
+            <JumpProfile exitAltitudeFt={jump.exitAltitudeFt} deployAltitudeFt={jump.deployAltitudeFt} height={112} label={`Jump ${jump.jumpNumber}`} minimumOpeningFt={minimumOpeningFtFor(view)} />
           </div>
         ))}
       </div>

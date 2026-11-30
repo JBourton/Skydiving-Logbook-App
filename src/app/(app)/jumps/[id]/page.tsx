@@ -7,7 +7,7 @@ import { ButtonLink, Readout, Section, TagChips, TextLink } from '~/components/P
 import { deployAltitudeWarning } from '~/domain/deploy-altitude'
 import { missingFields } from '~/domain/jump-completeness'
 import { formatDuration, formatFeet, formatLongDate } from '~/lib/format'
-import { gearKindNames, loadLogbook } from '~/lib/logbook-view'
+import { gearKindNames, licenceForRules, loadLogbook, minimumOpeningFtFor } from '~/lib/logbook-view'
 
 type JumpPageProps = { params: Promise<{ id: string }> }
 
@@ -30,7 +30,7 @@ export default async function JumpPage({ params }: JumpPageProps) {
   const previousJump = view.jumps[position - 1]
   const nextJump = view.jumps[position + 1]
   const dropZone = view.dropZones.find((candidate) => candidate.id === jump.dropZoneId)
-  const deployWarning = deployAltitudeWarning(jump.deployAltitudeFt)
+  const deployWarning = deployAltitudeWarning(jump.deployAltitudeFt, licenceForRules(view))
   const missing = missingFields(jump)
   const partners = view.previewOnly.partnersByJumpId.get(jump.id) ?? []
   const gearUsed = view.previewOnly.gear.filter((item) => item.jumpIds.includes(jump.id))
@@ -58,7 +58,7 @@ export default async function JumpPage({ params }: JumpPageProps) {
 
       <div className="mt-12 grid gap-x-16 gap-y-12 md:grid-cols-[13rem_minmax(0,1fr)]">
         <div className="pl-9">
-          <AltitudeTape exitAltitudeFt={jump.exitAltitudeFt} deployAltitudeFt={jump.deployAltitudeFt} delayLabel={jump.delaySeconds === null ? null : formatDuration(jump.delaySeconds)} />
+          <AltitudeTape exitAltitudeFt={jump.exitAltitudeFt} deployAltitudeFt={jump.deployAltitudeFt} delayLabel={jump.delaySeconds === null ? null : formatDuration(jump.delaySeconds)} minimumOpeningFt={minimumOpeningFtFor(view)} />
         </div>
         <div className="max-w-[40rem]">
           <Readout

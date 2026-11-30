@@ -4,7 +4,7 @@ import { ButtonLink, EmptyState, PageHeader, TextLink } from '~/components/Primi
 import type { Jump } from '~/domain/jump'
 import { monthOf } from '~/domain/calendar-date'
 import { formatMonth, pluralise } from '~/lib/format'
-import { type LogbookView, loadLogbook, totalJumpCount } from '~/lib/logbook-view'
+import { type LogbookView, loadLogbook, minimumOpeningFtFor, totalJumpCount } from '~/lib/logbook-view'
 
 export const metadata: Metadata = { title: 'Logbook' }
 
@@ -73,7 +73,7 @@ export default async function LogbookPage({ searchParams }: { searchParams: Sear
         ) : (
           <>
             {isFiltered ? <p className="mb-4 text-meta text-ink-soft">{matchingJumps.length} of {pluralise(view.jumps.length, 'jump')}</p> : null}
-            <JumpList rows={view.rowsNewestFirst(matchingJumps)} highlightJumpNumber={savedJumpNumber} />
+            <JumpList rows={view.rowsNewestFirst(matchingJumps)} highlightJumpNumber={savedJumpNumber} minimumOpeningFt={minimumOpeningFtFor(view)} />
           </>
         )}
       </div>

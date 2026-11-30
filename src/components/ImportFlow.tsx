@@ -4,6 +4,7 @@ import { useActionState, useState } from 'react'
 import { deployAltitudeWarning } from '~/domain/deploy-altitude'
 import { missingFields } from '~/domain/jump-completeness'
 import { estimateFreefallSeconds } from '~/domain/logbook-insights'
+import type { LicenceLevel } from '~/domain/progression'
 import { emptyReviewSaveState, type JumpFormField, type JumpFormValues, type ReviewSaveState } from '~/lib/jump-form'
 
 // the OCR trust boundary from ARCHITECTURE.md §4: whatever the model read stays a draft until it's
@@ -17,6 +18,7 @@ type ImportFlowProps = {
   canReadPages: boolean
   dropZones: ReadonlyArray<{ id: string; name: string }>
   action: (state: ReviewSaveState, formData: FormData) => Promise<ReviewSaveState>
+  licence: LicenceLevel
 }
 
 function numberOrNull(value: string): number | null {
@@ -32,7 +34,7 @@ function likelyMisreadDeploy(deployFt: number | null): number | null {
 
 type Check = { tone: 'warn' | 'caution'; message: string; fix?: { label: string; field: JumpFormField; value: string } }
 
-function checksFor(draft: ReviewDraft, previousNumber: number | null): Check[] {
+function checksFor(draft: ReviewDraft, previousNumber: number | null, licence: LicenceLevel): Check[] {
   const { values } = draft
   const checks: Check[] = []
   const exitFt = numberOrNull(values.exitAltitudeFt)
@@ -43,7 +45,7 @@ function checksFor(draft: ReviewDraft, previousNumber: number | null): Check[] {
     checks.push({ tone: 'caution', message: "Couldn't read the jump number", fix: suggestion })
   }
   const misread = likelyMisreadDeploy(deployFt)
-  const warning = deployAltitudeWarning(deployFt)
+  const warning = deployAltitudeWarning(deployFt, licence)
   if (warning) {
     checks.push({ tone: 'warn', message: warning, fix: misread ? { label: `Change to ${misread.toLocaleString('en-GB')} ft`, field: 'deployAltitudeFt', value: String(misread) } : undefined })
   }
@@ -55,7 +57,7 @@ function checksFor(draft: ReviewDraft, previousNumber: number | null): Check[] {
   return checks
 }
 
-export function ImportFlow({ initialDrafts, pageLabel, canReadPages, dropZones, action }: ImportFlowProps) {
+export function ImportFlow({ initialDrafts, pageLabel, canReadPages, dropZones, action, licence }: ImportFlowProps) {
   const [state, formAction, isSaving] = useActionState(action, emptyReviewSaveState)
   const [drafts, setDrafts] = useState<ReviewDraft[]>(initialDrafts.map((values, position) => ({ position, keep: true, values })))
   const [chosenPhotos, setChosenPhotos] = useState<string[]>([])
@@ -100,7 +102,7 @@ export function ImportFlow({ initialDrafts, pageLabel, canReadPages, dropZones, 
               <DraftReview
                 key={draft.position}
                 draft={draft}
-                checks={checksFor(draft, numberOrNull(drafts[index - 1]?.values.jumpNumber ?? ''))}
+                checks={checksFor(draft, numberOrNull(drafts[index - 1]?.values.jumpNumber ?? ''), licence)}
                 errors={state.errorsByDraft[draft.position] ?? {}}
                 dropZones={dropZones}
                 onChange={(change) => updateDraft(draft.position, change)}

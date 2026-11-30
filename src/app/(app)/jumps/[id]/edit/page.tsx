@@ -4,7 +4,7 @@ import { updateJumpAction } from '~/app/(app)/jumps/actions'
 import { JumpForm } from '~/components/JumpForm'
 import { PageHeader, TextLink } from '~/components/Primitives'
 import { toJumpFormValues } from '~/lib/jump-form'
-import { loadLogbook } from '~/lib/logbook-view'
+import { licenceForRules, loadLogbook } from '~/lib/logbook-view'
 
 type EditJumpPageProps = { params: Promise<{ id: string }> }
 
@@ -29,6 +29,7 @@ export default async function EditJumpPage({ params }: EditJumpPageProps) {
         initialValues={toJumpFormValues(jump)}
         dropZones={view.dropZones.map(({ id: dropZoneId, name, country }) => ({ id: dropZoneId, name, country }))}
         aircraftSuggestions={aircraftSuggestions}
+        licence={licenceForRules(view)}
         prefilledFromJumpNumber={null}
       />
     </>
