@@ -4,7 +4,7 @@ This is the running list of what's left to build, gathered from the frontend rev
 
 ## Database & ports
 
-- [ ] Decide how progression is stored (licence, grades, sign-offs & their dates), then add the tables in the next migration (0002)
+- [ ] Review ADR 0003 (proposed), then build it: migration 0002 for `qualifications` & `sign_offs`, a `ProgressionRepository`, & the Settings form for licence & grades
 - [ ] Add a `logbook_pages` table for uploaded pages & make `jumps.ocr_source_id` a real foreign key
 - [ ] Add jump partners to the jump repository (the table already exists)
 - [ ] Save reviewed scans with 1 multi-row `INSERT` (a `createMany` method), so a review saves all or nothing
@@ -61,6 +61,7 @@ This is the running list of what's left to build, gathered from the frontend rev
 
 ## Recently done
 
+- [x] ADR 0003 drafted: licences, grades & sign-offs stored as dated rows in 2 new tables
 - [x] Gear: an `EquipmentRepository` with both adapters, the Gear pages on real data & a gear picker in the jump form, where your last jump's kit carries over
 - [x] A jump & its tags are saved in 1 SQL statement, so they're stored together or not at all
 - [x] Retiring tags, with a one-tap tidy-up for old progression tags (migration 0001 adds `tags.retired_at`)

@@ -158,5 +158,6 @@ The `adr/` directory holds Architecture Decision Records — short markdown file
 Current ADRs:
 
 - [0001 — Ports and adapters architecture](adr/0001-ports-and-adapters.md)
+- [0003 — Progression tables](adr/0003-progression-tables.md) (proposed)
 
 Add a new ADR whenever a decision is non-obvious, expensive to reverse or one a future maintainer (or a future you) might second-guess.
