@@ -29,6 +29,8 @@ export default async function EditJumpPage({ params }: EditJumpPageProps) {
         initialValues={toJumpFormValues(jump)}
         dropZones={view.dropZones.map(({ id: dropZoneId, name, country }) => ({ id: dropZoneId, name, country }))}
         aircraftSuggestions={aircraftSuggestions}
+        tags={view.tags.map(({ id: tagId, name, category }) => ({ id: tagId, name, category }))}
+        initialTagIds={(view.tagsByJump.get(jump.id) ?? []).map((tag) => tag.id)}
         licence={licenceForRules(view)}
         prefilledFromJumpNumber={null}
       />

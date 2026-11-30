@@ -1,10 +1,13 @@
 'use client'
 
+import Link from 'next/link'
 import { useActionState, useState, type ReactNode } from 'react'
 import { deployAltitudeWarning, minimumOpeningHeightFt } from '~/domain/deploy-altitude'
 import { missingFields, type MissingJumpField } from '~/domain/jump-completeness'
 import { estimateFreefallSeconds } from '~/domain/logbook-insights'
 import type { LicenceLevel } from '~/domain/progression'
+import { type Tag, tagCategories } from '~/domain/tag'
+import { tagCategoryLabels } from '~/lib/format'
 import { emptyJumpFormState, type JumpFormField, type JumpFormState, type JumpFormValues } from '~/lib/jump-form'
 
 const formSettings = {
@@ -27,15 +30,31 @@ type JumpFormProps = {
   prefilledFromJumpNumber: number | null
   /** which opening-height minimum the deploy warning uses; A until the licence is stored */
   licence?: LicenceLevel
+  /** every tag the user has, for the picker */
+  tags: readonly TagOption[]
+  /** ticked when the form opens: carried over for a new jump, or the jump's own tags when editing */
+  initialTagIds: readonly string[]
+  carriedOverTagNames?: readonly string[]
 }
+
+export type TagOption = Pick<Tag, 'id' | 'name' | 'category'>
 
 function toNumberOrNull(value: string): number | null {
   return value.trim() === '' || Number.isNaN(Number(value)) ? null : Number(value)
 }
 
-export function JumpForm({ action, initialValues, dropZones, aircraftSuggestions, prefilledFromJumpNumber, licence = 'A' }: JumpFormProps) {
+export function JumpForm({ action, initialValues, dropZones, aircraftSuggestions, prefilledFromJumpNumber, licence = 'A', tags, initialTagIds, carriedOverTagNames = [] }: JumpFormProps) {
   const [state, formAction, isSaving] = useActionState(action, emptyJumpFormState)
   const [values, setValues] = useState(initialValues)
+  // controlled like every other field, because React resets uncontrolled inputs after each submit
+  const [selectedTagIds, setSelectedTagIds] = useState(() => new Set(initialTagIds))
+  const toggleTag = (tagId: string) =>
+    setSelectedTagIds((current) => {
+      const next = new Set(current)
+      if (next.has(tagId)) next.delete(tagId)
+      else next.add(tagId)
+      return next
+    })
   const setField = (field: JumpFormField, value: string) => setValues((current) => ({ ...current, [field]: value }))
 
   const exitFt = toNumberOrNull(values.exitAltitudeFt)
@@ -132,6 +151,8 @@ export function JumpForm({ action, initialValues, dropZones, aircraftSuggestions
           <input {...fieldProps('canopySizeFt2')} type="number" inputMode="numeric" />
         </Field>
 
+        <TagPicker tags={tags} selectedTagIds={selectedTagIds} onToggle={toggleTag} carriedOverTagNames={carriedOverTagNames} />
+
         <Field label="What happened" field="description" error={state.fieldErrors.description} wide>
           <textarea {...fieldProps('description')} rows={4} placeholder="Dive plan, what went well, what to work on" />
         </Field>
@@ -173,5 +194,54 @@ function Field({ label, field, error, wide = false, children }: { label: string;
         </p>
       ) : null}
     </div>
+  )
+}
+
+type TagPickerProps = {
+  tags: readonly TagOption[]
+  selectedTagIds: ReadonlySet<string>
+  onToggle: (tagId: string) => void
+  carriedOverTagNames: readonly string[]
+}
+
+// each tag is a real checkbox hidden inside a chip, so it still works with a keyboard & a screen reader
+function TagPicker({ tags, selectedTagIds, onToggle, carriedOverTagNames }: TagPickerProps) {
+  return (
+    <fieldset className="sm:col-span-2">
+      <legend className="mb-2 block text-meta text-ink-soft">Tags</legend>
+      {tags.length === 0 ? (
+        <p className="text-meta text-ink-soft">
+          No tags yet. Add the starter set in{' '}
+          <Link href="/settings#tags" className="font-bold text-ink underline decoration-2 underline-offset-4">
+            Settings
+          </Link>
+          , then come back.
+        </p>
+      ) : (
+        <div className="flex flex-col gap-3">
+          {tagCategories.map((category) => {
+            const tagsInCategory = tags.filter((tag) => tag.category === category)
+            if (tagsInCategory.length === 0) return null
+            return (
+              <div key={category} role="group" aria-label={tagCategoryLabels[category]} className="flex flex-wrap items-center gap-2">
+                <span aria-hidden="true" className="w-full text-meta text-ink-faint sm:w-24">
+                  {tagCategoryLabels[category]}
+                </span>
+                {tagsInCategory.map((tag) => (
+                  <label
+                    key={tag.id}
+                    className="inline-flex min-h-11 cursor-pointer select-none items-center rounded-full bg-haze px-4 font-bold text-ink-soft hover:bg-haze-strong has-checked:bg-ink has-checked:text-paper has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-route"
+                  >
+                    <input type="checkbox" name="tagIds" value={tag.id} checked={selectedTagIds.has(tag.id)} onChange={() => onToggle(tag.id)} className="sr-only" />
+                    {tag.name}
+                  </label>
+                ))}
+              </div>
+            )
+          })}
+        </div>
+      )}
+      {carriedOverTagNames.length > 0 ? <p className="mt-3 text-meta text-ink-soft">Ticked from your last jump: {carriedOverTagNames.join(', ')}.</p> : null}
+    </fieldset>
   )
 }

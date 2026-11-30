@@ -2,13 +2,17 @@
 
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
-import { DuplicateJumpNumberError, type NewJump } from '~/domain/jump'
+import { DuplicateJumpNumberError, type Jump, type NewJump } from '~/domain/jump'
 import { getCurrentUserId } from '~/lib/current-user'
 import { type JumpFormState, parseJumpForm, type ReviewSaveState } from '~/lib/jump-form'
 import { getServices } from '~/lib/services'
 
 // server actions for the logbook routes (/jumps/new, /jumps/[id] & /jumps/import). Each one gets
 // the userId from the session seam & never from the form, per AGENTS.md hard rule 2.
+
+function tagIdsFrom(formData: FormData): string[] {
+  return formData.getAll('tagIds').filter((value): value is string => typeof value === 'string')
+}
 
 async function unknownDropZoneError(dropZoneId: string | null | undefined): Promise<string | null> {
   if (!dropZoneId) return null
@@ -24,14 +28,18 @@ export async function createJumpAction(_previousState: JumpFormState, formData: 
   const dropZoneError = await unknownDropZoneError(parsed.newJump.dropZoneId)
   if (dropZoneError) return { formError: null, fieldErrors: { dropZoneId: dropZoneError } }
 
+  let savedJump: Jump
   try {
-    await getServices().jumpRepository.create(userId, parsed.newJump)
+    savedJump = await getServices().jumpRepository.create(userId, parsed.newJump)
   } catch (saveJumpError) {
     if (saveJumpError instanceof DuplicateJumpNumberError) {
       return { formError: null, fieldErrors: { jumpNumber: `Jump ${parsed.newJump.jumpNumber} is already in your logbook` } }
     }
     throw saveJumpError
   }
+
+  // tags go on once the jump exists; setJumpTags only ever attaches tags this user owns
+  await getServices().tagRepository.setJumpTags(userId, savedJump.id, tagIdsFrom(formData))
 
   revalidatePath('/', 'layout')
   redirect(`/jumps?saved=${parsed.newJump.jumpNumber}`)
@@ -54,6 +62,8 @@ export async function updateJumpAction(jumpId: string, _previousState: JumpFormS
     }
     throw updateJumpError
   }
+
+  await getServices().tagRepository.setJumpTags(userId, jumpId, tagIdsFrom(formData))
 
   revalidatePath('/', 'layout')
   redirect(`/jumps/${jumpId}`)
