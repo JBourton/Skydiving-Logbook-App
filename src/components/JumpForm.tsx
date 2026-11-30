@@ -35,26 +35,28 @@ type JumpFormProps = {
   /** ticked when the form opens: carried over for a new jump, or the jump's own tags when editing */
   initialTagIds: readonly string[]
   carriedOverTagNames?: readonly string[]
+  /** the user's active gear, plus anything retired that's already on the jump being edited */
+  equipment: readonly EquipmentOption[]
+  initialEquipmentIds: readonly string[]
+  carriedOverEquipmentNames?: readonly string[]
 }
 
 export type TagOption = Pick<Tag, 'id' | 'name' | 'category'>
+
+export type EquipmentOption = { id: string; name: string; hint?: string }
 
 function toNumberOrNull(value: string): number | null {
   return value.trim() === '' || Number.isNaN(Number(value)) ? null : Number(value)
 }
 
-export function JumpForm({ action, initialValues, dropZones, aircraftSuggestions, prefilledFromJumpNumber, licence = 'A', tags, initialTagIds, carriedOverTagNames = [] }: JumpFormProps) {
+export function JumpForm({ action, initialValues, dropZones, aircraftSuggestions, prefilledFromJumpNumber, licence = 'A', tags, initialTagIds, carriedOverTagNames = [], equipment, initialEquipmentIds, carriedOverEquipmentNames = [] }: JumpFormProps) {
   const [state, formAction, isSaving] = useActionState(action, emptyJumpFormState)
   const [values, setValues] = useState(initialValues)
   // controlled like every other field, because React resets uncontrolled inputs after each submit
   const [selectedTagIds, setSelectedTagIds] = useState(() => new Set(initialTagIds))
-  const toggleTag = (tagId: string) =>
-    setSelectedTagIds((current) => {
-      const next = new Set(current)
-      if (next.has(tagId)) next.delete(tagId)
-      else next.add(tagId)
-      return next
-    })
+  const [selectedEquipmentIds, setSelectedEquipmentIds] = useState(() => new Set(initialEquipmentIds))
+  const toggleTag = (tagId: string) => setSelectedTagIds((current) => toggled(current, tagId))
+  const toggleEquipment = (equipmentId: string) => setSelectedEquipmentIds((current) => toggled(current, equipmentId))
   const setField = (field: JumpFormField, value: string) => setValues((current) => ({ ...current, [field]: value }))
 
   const exitFt = toNumberOrNull(values.exitAltitudeFt)
@@ -151,7 +153,40 @@ export function JumpForm({ action, initialValues, dropZones, aircraftSuggestions
           <input {...fieldProps('canopySizeFt2')} type="number" inputMode="numeric" />
         </Field>
 
-        <TagPicker tags={tags} selectedTagIds={selectedTagIds} onToggle={toggleTag} carriedOverTagNames={carriedOverTagNames} />
+        <ChipPicker
+          legend="Tags"
+          name="tagIds"
+          groups={tagCategories.map((category) => ({ label: tagCategoryLabels[category], options: tags.filter((tag) => tag.category === category) }))}
+          selectedIds={selectedTagIds}
+          onToggle={toggleTag}
+          carriedOverNames={carriedOverTagNames}
+          emptyHint={
+            <>
+              No tags yet. Add the starter set in{' '}
+              <Link href="/settings#tags" className="font-bold text-ink underline decoration-2 underline-offset-4">
+                Settings
+              </Link>
+              , then come back.
+            </>
+          }
+        />
+        <ChipPicker
+          legend="Gear"
+          name="equipmentIds"
+          groups={[{ label: null, options: equipment }]}
+          selectedIds={selectedEquipmentIds}
+          onToggle={toggleEquipment}
+          carriedOverNames={carriedOverEquipmentNames}
+          emptyHint={
+            <>
+              No gear yet. Add what you own on the{' '}
+              <Link href="/gear#add" className="font-bold text-ink underline decoration-2 underline-offset-4">
+                Gear
+              </Link>{' '}
+              page.
+            </>
+          }
+        />
 
         <Field label="What happened" field="description" error={state.fieldErrors.description} wide>
           <textarea {...fieldProps('description')} rows={4} placeholder="Dive plan, what went well, what to work on" />
@@ -197,51 +232,55 @@ function Field({ label, field, error, wide = false, children }: { label: string;
   )
 }
 
-type TagPickerProps = {
-  tags: readonly TagOption[]
-  selectedTagIds: ReadonlySet<string>
-  onToggle: (tagId: string) => void
-  carriedOverTagNames: readonly string[]
+function toggled(current: ReadonlySet<string>, id: string): Set<string> {
+  const next = new Set(current)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  return next
 }
 
-// each tag is a real checkbox hidden inside a chip, so it still works with a keyboard & a screen reader
-function TagPicker({ tags, selectedTagIds, onToggle, carriedOverTagNames }: TagPickerProps) {
+type ChipPickerProps = {
+  legend: string
+  name: string
+  groups: ReadonlyArray<{ label: string | null; options: ReadonlyArray<{ id: string; name: string; hint?: string }> }>
+  selectedIds: ReadonlySet<string>
+  onToggle: (id: string) => void
+  carriedOverNames: readonly string[]
+  emptyHint: ReactNode
+}
+
+// each option is a real checkbox hidden inside a chip, so it still works with a keyboard & a screen reader
+function ChipPicker({ legend, name, groups, selectedIds, onToggle, carriedOverNames, emptyHint }: ChipPickerProps) {
+  const groupsWithOptions = groups.filter((group) => group.options.length > 0)
   return (
     <fieldset className="sm:col-span-2">
-      <legend className="mb-2 block text-meta text-ink-soft">Tags</legend>
-      {tags.length === 0 ? (
-        <p className="text-meta text-ink-soft">
-          No tags yet. Add the starter set in{' '}
-          <Link href="/settings#tags" className="font-bold text-ink underline decoration-2 underline-offset-4">
-            Settings
-          </Link>
-          , then come back.
-        </p>
+      <legend className="mb-2 block text-meta text-ink-soft">{legend}</legend>
+      {groupsWithOptions.length === 0 ? (
+        <p className="text-meta text-ink-soft">{emptyHint}</p>
       ) : (
         <div className="flex flex-col gap-3">
-          {tagCategories.map((category) => {
-            const tagsInCategory = tags.filter((tag) => tag.category === category)
-            if (tagsInCategory.length === 0) return null
-            return (
-              <div key={category} role="group" aria-label={tagCategoryLabels[category]} className="flex flex-wrap items-center gap-2">
+          {groupsWithOptions.map((group) => (
+            <div key={group.label ?? legend} role="group" aria-label={group.label ?? legend} className="flex flex-wrap items-center gap-2">
+              {group.label ? (
                 <span aria-hidden="true" className="w-full text-meta text-ink-faint sm:w-24">
-                  {tagCategoryLabels[category]}
+                  {group.label}
                 </span>
-                {tagsInCategory.map((tag) => (
-                  <label
-                    key={tag.id}
-                    className="inline-flex min-h-11 cursor-pointer select-none items-center rounded-full bg-haze px-4 font-bold text-ink-soft hover:bg-haze-strong has-checked:bg-ink has-checked:text-paper has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-route"
-                  >
-                    <input type="checkbox" name="tagIds" value={tag.id} checked={selectedTagIds.has(tag.id)} onChange={() => onToggle(tag.id)} className="sr-only" />
-                    {tag.name}
-                  </label>
-                ))}
-              </div>
-            )
-          })}
+              ) : null}
+              {group.options.map((option) => (
+                <label
+                  key={option.id}
+                  className="inline-flex min-h-11 cursor-pointer select-none items-center rounded-full bg-haze px-4 font-bold text-ink-soft hover:bg-haze-strong has-checked:bg-ink has-checked:text-paper has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-route"
+                >
+                  <input type="checkbox" name={name} value={option.id} checked={selectedIds.has(option.id)} onChange={() => onToggle(option.id)} className="sr-only" />
+                  {option.name}
+                  {option.hint ? <span className="ml-1.5 font-normal opacity-75">{option.hint}</span> : null}
+                </label>
+              ))}
+            </div>
+          ))}
         </div>
       )}
-      {carriedOverTagNames.length > 0 ? <p className="mt-3 text-meta text-ink-soft">Ticked from your last jump: {carriedOverTagNames.join(', ')}.</p> : null}
+      {carriedOverNames.length > 0 ? <p className="mt-3 text-meta text-ink-soft">Ticked from your last jump: {carriedOverNames.join(', ')}.</p> : null}
     </fieldset>
   )
 }

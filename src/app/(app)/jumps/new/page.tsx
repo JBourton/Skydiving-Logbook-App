@@ -2,9 +2,10 @@ import type { Metadata } from 'next'
 import { createJumpAction } from '~/app/(app)/jumps/actions'
 import { JumpForm } from '~/components/JumpForm'
 import { PageHeader } from '~/components/Primitives'
+import { equipmentToCarryOver } from '~/domain/equipment'
 import { tagsToCarryOver } from '~/domain/tag-rules'
 import { toJumpFormValues } from '~/lib/jump-form'
-import { licenceForRules, loadLogbook } from '~/lib/logbook-view'
+import { equipmentOption, licenceForRules, loadLogbook } from '~/lib/logbook-view'
 import { getServices } from '~/lib/services'
 
 export const metadata: Metadata = { title: 'Log a jump' }
@@ -15,6 +16,8 @@ export default async function NewJumpPage() {
   const lastJump = view.jumps.at(-1) ?? null
   // discipline & event tags carry over like the sticky fields below; tag-rules.ts decides which
   const carriedOverTags = lastJump ? tagsToCarryOver(view.tagsByJump.get(lastJump.id) ?? []) : []
+  // you jump the same kit, so all of the last jump's gear comes along unless it's been retired
+  const carriedOverEquipment = lastJump ? equipmentToCarryOver(view.equipmentByJump.get(lastJump.id) ?? []) : []
   // most recent aircraft 1st, so the suggestion list leads with what you're likely in today
   const aircraftSuggestions = [...new Set(view.jumps.map((jump) => jump.aircraft).filter((aircraft): aircraft is string => Boolean(aircraft)).reverse())]
 
@@ -40,6 +43,9 @@ export default async function NewJumpPage() {
         tags={view.tags.filter((tag) => tag.retiredAt === null).map(({ id, name, category }) => ({ id, name, category }))}
         initialTagIds={carriedOverTags.map((tag) => tag.id)}
         carriedOverTagNames={carriedOverTags.map((tag) => tag.name)}
+        equipment={view.equipment.filter((item) => item.retiredAt === null).map(equipmentOption)}
+        initialEquipmentIds={carriedOverEquipment.map((item) => item.id)}
+        carriedOverEquipmentNames={carriedOverEquipment.map((item) => equipmentOption(item).name)}
         licence={licenceForRules(view)}
         prefilledFromJumpNumber={lastJump?.jumpNumber ?? null}
       />

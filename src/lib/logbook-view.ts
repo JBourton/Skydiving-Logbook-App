@@ -1,12 +1,13 @@
 import { addMonths } from '~/domain/calendar-date'
 import { minimumOpeningHeightFt } from '~/domain/deploy-altitude'
 import type { DropZone } from '~/domain/drop-zone'
+import { type EquipmentItem, equipmentName } from '~/domain/equipment'
 import type { Jump } from '~/domain/jump'
 import type { LicenceLevel, ProgressionSnapshot } from '~/domain/progression'
 import type { Tag } from '~/domain/tag'
 import { getCurrentUserId } from '~/lib/current-user'
-import type { GearKind, PreviewOnlyData } from '~/lib/demo-data'
-import { todayIsoDate } from '~/lib/format'
+import type { PreviewOnlyData } from '~/lib/demo-data'
+import { equipmentKindLabels, todayIsoDate } from '~/lib/format'
 import { getPreviewOnlyData, getServices, isDemoMode } from '~/lib/services'
 
 // every page starts by loading the same slice of the logbook, so I do it once here rather than
@@ -25,6 +26,10 @@ export type LogbookView = {
   tags: Tag[]
   /** the tags on each jump, keyed by jump id */
   tagsByJump: ReadonlyMap<string, Tag[]>
+  /** all the user's gear, retired items included */
+  equipment: EquipmentItem[]
+  /** the gear used on each jump, keyed by jump id */
+  equipmentByJump: ReadonlyMap<string, EquipmentItem[]>
   previewOnly: PreviewOnlyData
   dropZoneName: (dropZoneId: string | null) => string | null
   tagNamesFor: (jumpId: string) => string[]
@@ -33,12 +38,14 @@ export type LogbookView = {
 
 export async function loadLogbook(): Promise<LogbookView> {
   const userId = await getCurrentUserId()
-  const { jumpRepository, dropZoneRepository, tagRepository } = getServices()
-  const [jumps, dropZones, tags, tagsByJump] = await Promise.all([
+  const { jumpRepository, dropZoneRepository, tagRepository, equipmentRepository } = getServices()
+  const [jumps, dropZones, tags, tagsByJump, equipment, equipmentByJump] = await Promise.all([
     jumpRepository.listByUser(userId),
     dropZoneRepository.list(),
     tagRepository.listByUser(userId),
     tagRepository.tagsByJump(userId),
+    equipmentRepository.listByUser(userId),
+    equipmentRepository.equipmentByJump(userId),
   ])
   const previewOnly = getPreviewOnlyData()
   const dropZoneNames = new Map(dropZones.map((dropZone) => [dropZone.id, dropZone.name]))
@@ -54,6 +61,8 @@ export async function loadLogbook(): Promise<LogbookView> {
     dropZones,
     tags,
     tagsByJump,
+    equipment,
+    equipmentByJump,
     previewOnly,
     dropZoneName,
     tagNamesFor,
@@ -115,15 +124,24 @@ export function lastJumpDateByDiscipline(view: LogbookView): Map<string, string>
   return lastDates
 }
 
-export const gearKindNames: Record<GearKind, string> = {
-  container: 'Container',
-  main_canopy: 'Main canopy',
-  reserve_canopy: 'Reserve',
-  aad: 'AAD',
-  altimeter: 'Altimeter',
-  helmet: 'Helmet',
-  audible: 'Audible',
-  jumpsuit: 'Jumpsuit',
-  goggles: 'Goggles',
-  other: 'Other',
+
+export type EquipmentUsage = { jumpCount: number; lastUsedOn: string | null }
+
+/** How many active jumps each piece of gear has been on, & when it was last used. */
+export function equipmentUsage(view: LogbookView): Map<string, EquipmentUsage> {
+  const usage = new Map<string, EquipmentUsage>()
+  for (const jump of view.jumps) {
+    for (const item of view.equipmentByJump.get(jump.id) ?? []) {
+      const current = usage.get(item.id) ?? { jumpCount: 0, lastUsedOn: null }
+      const lastUsedOn = current.lastUsedOn === null || jump.date > current.lastUsedOn ? jump.date : current.lastUsedOn
+      usage.set(item.id, { jumpCount: current.jumpCount + 1, lastUsedOn })
+    }
+  }
+  return usage
+}
+
+/** A piece of gear as the jump form shows it: its name, with the kind as a quiet hint, or just the kind. */
+export function equipmentOption(item: EquipmentItem): { id: string; name: string; hint?: string } {
+  const name = equipmentName(item)
+  return name ? { id: item.id, name, hint: equipmentKindLabels[item.kind].toLowerCase() } : { id: item.id, name: equipmentKindLabels[item.kind] }
 }

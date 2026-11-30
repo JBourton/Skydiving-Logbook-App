@@ -1,5 +1,6 @@
 import { addDays, weekdayIndexMondayFirst } from '~/domain/calendar-date'
 import type { DropZone } from '~/domain/drop-zone'
+import type { EquipmentItem, EquipmentKind } from '~/domain/equipment'
 import type { Jump, JumpDraft } from '~/domain/jump'
 import { estimateFreefallSeconds } from '~/domain/logbook-insights'
 import type { GradeCode, LicenceLevel } from '~/domain/progression'
@@ -13,20 +14,8 @@ export const demoSettings = {
 }
 
 // ─── view models for features whose ports don't exist yet ────────────────────
-// These describe what the UI needs. When a port lands (gear, partners...), its page reads
+// These describe what the UI needs. When a port lands (partners, weather...), its page reads
 // the port instead & the matching field here goes.
-
-export type GearKind = 'container' | 'main_canopy' | 'reserve_canopy' | 'aad' | 'altimeter' | 'helmet' | 'audible' | 'jumpsuit' | 'goggles' | 'other'
-
-export type GearItem = {
-  id: string
-  kind: GearKind
-  make: string
-  model: string
-  purchasedOn: string | null
-  retired: boolean
-  jumpIds: string[]
-}
 
 export type WeatherSnapshot = { windKnots: number; gustKnots: number; cloudBaseFt: number; temperatureC: number }
 
@@ -40,7 +29,6 @@ export type ProgressionProfile = {
 export type PreviewOnlyData = {
   isSample: boolean
   profile: ProgressionProfile
-  gear: GearItem[]
   partnersByJumpId: ReadonlyMap<string, string[]>
   weatherByJumpId: ReadonlyMap<string, WeatherSnapshot>
   importSample: { pageLabel: string; drafts: JumpDraft[] } | null
@@ -50,7 +38,6 @@ export type PreviewOnlyData = {
 export const emptyPreviewOnlyData: PreviewOnlyData = {
   isSample: false,
   profile: { licence: null, grades: [], signOffsDone: {} },
-  gear: [],
   partnersByJumpId: new Map(),
   weatherByJumpId: new Map(),
   importSample: null,
@@ -274,16 +261,37 @@ function generateDemoJumps(today: string): GeneratedJump[] {
   return generated
 }
 
-function demoGear(jumps: readonly Jump[]): GearItem[] {
-  const usedFrom = (jumpNumber: number) => jumps.filter((jump) => jump.jumpNumber >= jumpNumber).map((jump) => jump.id)
-  const purchasedOn = (jumpNumber: number) => jumps.find((jump) => jump.jumpNumber === jumpNumber)?.date ?? null
-  return [
-    { id: 'gear-helmet', kind: 'helmet', make: 'Cookie', model: 'G4', purchasedOn: purchasedOn(19), retired: false, jumpIds: usedFrom(19) },
-    { id: 'gear-altimeter', kind: 'altimeter', make: 'L&B', model: 'Viso II+', purchasedOn: purchasedOn(19), retired: false, jumpIds: usedFrom(19) },
-    { id: 'gear-audible', kind: 'audible', make: 'L&B', model: 'Optima II', purchasedOn: purchasedOn(26), retired: false, jumpIds: usedFrom(26) },
-    { id: 'gear-jumpsuit', kind: 'jumpsuit', make: 'Tonfly', model: 'FS suit', purchasedOn: purchasedOn(21), retired: false, jumpIds: usedFrom(21) },
-    { id: 'gear-goggles', kind: 'goggles', make: 'Flexvue', model: 'Clear', purchasedOn: purchasedOn(1), retired: true, jumpIds: usedFrom(1).slice(0, 18) },
+// the demo jumper owns their small kit & rents the rig, so canopies live on each jump as a size instead
+function demoGear(jumps: readonly Jump[]): { items: EquipmentItem[]; links: Array<{ jumpId: string; equipmentId: string }> } {
+  const dateOfJump = (jumpNumber: number) => jumps.find((jump) => jump.jumpNumber === jumpNumber)?.date ?? null
+  const owned: Array<{ id: string; kind: EquipmentKind; make: string; model: string; fromJump: number; untilJump?: number }> = [
+    { id: 'gear-helmet', kind: 'helmet', make: 'Cookie', model: 'G4', fromJump: 19 },
+    { id: 'gear-altimeter', kind: 'altimeter', make: 'L&B', model: 'Viso II+', fromJump: 19 },
+    { id: 'gear-audible', kind: 'audible', make: 'L&B', model: 'Optima II', fromJump: 26 },
+    { id: 'gear-jumpsuit', kind: 'jumpsuit', make: 'Tonfly', model: 'FS suit', fromJump: 21 },
+    { id: 'gear-goggles', kind: 'goggles', make: 'Flexvue', model: 'Clear', fromJump: 1, untilJump: 18 },
   ]
+  const items = owned.map((entry): EquipmentItem => {
+    const retiredOn = entry.untilJump ? dateOfJump(entry.untilJump + 1) : null
+    return {
+      id: entry.id,
+      userId: demoSettings.userId,
+      kind: entry.kind,
+      make: entry.make,
+      model: entry.model,
+      serialNumber: null,
+      sizeFt2: null,
+      purchasedOn: dateOfJump(entry.fromJump),
+      notes: null,
+      retiredAt: retiredOn ? new Date(`${retiredOn}T17:00:00Z`) : null,
+      createdAt,
+      updatedAt: createdAt,
+    }
+  })
+  const links = owned.flatMap((entry) =>
+    jumps.filter((jump) => jump.jumpNumber >= entry.fromJump && jump.jumpNumber <= (entry.untilJump ?? Number.POSITIVE_INFINITY)).map((jump) => ({ jumpId: jump.id, equipmentId: entry.id })),
+  )
+  return { items, links }
 }
 
 function demoImportDrafts(lastJump: Jump): JumpDraft[] {
@@ -304,6 +312,8 @@ export function buildDemoLogbook(today: string): {
   dropZones: DropZone[]
   tags: Tag[]
   jumpTags: Array<{ jumpId: string; tagId: string }>
+  equipment: EquipmentItem[]
+  jumpEquipment: Array<{ jumpId: string; equipmentId: string }>
   previewOnly: PreviewOnlyData
 } {
   const generated = generateDemoJumps(today)
@@ -317,10 +327,11 @@ export function buildDemoLogbook(today: string): {
     dropZones: demoDropZones,
     tags: uniqueTagSpecs.map((spec) => ({ id: demoTagId(spec), userId: demoSettings.userId, name: spec.name, category: spec.category, canonicalKey: spec.canonicalKey, retiredAt: null, createdAt })),
     jumpTags: generated.flatMap((entry) => entry.tags.map((spec) => ({ jumpId: entry.jump.id, tagId: demoTagId(spec) }))),
+    equipment: demoGear(jumps).items,
+    jumpEquipment: demoGear(jumps).links,
     previewOnly: {
       isSample: true,
       profile: { licence: 'A', grades: ['FS1', 'CT1'], signOffsDone: { JM1: [2] } },
-      gear: demoGear(jumps),
       partnersByJumpId: new Map(generated.filter((entry) => entry.partners.length > 0).map((entry) => [entry.jump.id, entry.partners])),
       weatherByJumpId: new Map(generated.map((entry) => [entry.jump.id, entry.weather])),
       importSample: { pageLabel: 'Logbook page 11', drafts: demoImportDrafts(lastJump) },

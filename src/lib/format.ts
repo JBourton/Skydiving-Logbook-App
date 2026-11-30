@@ -1,3 +1,4 @@
+import type { EquipmentKind } from '~/domain/equipment'
 import type { TagCategory } from '~/domain/tag'
 
 export const displaySettings = {
@@ -72,6 +73,19 @@ export const tagCategoryLabels: Record<TagCategory, string> = {
   event_type: 'Event',
   role: 'Role',
   custom: 'Your own',
+}
+
+export const equipmentKindLabels: Record<EquipmentKind, string> = {
+  container: 'Container',
+  main_canopy: 'Main canopy',
+  reserve_canopy: 'Reserve',
+  aad: 'AAD',
+  altimeter: 'Altimeter',
+  helmet: 'Helmet',
+  audible: 'Audible',
+  jumpsuit: 'Jumpsuit',
+  goggles: 'Goggles',
+  other: 'Other',
 }
 
 /** "today", "yesterday", "4 days ago" */
