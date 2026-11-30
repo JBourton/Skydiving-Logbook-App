@@ -13,7 +13,7 @@ function factsForYear(view: LogbookView, year: string) {
   const jumps = view.jumps.filter((jump) => jump.date.startsWith(year))
   const bests = personalBests(jumps)
   const favouriteDropZone = [...tally(jumps, (jump) => jump.dropZoneId)].sort((a, b) => b[1] - a[1])[0]
-  const progressionTags = [...new Set(jumps.flatMap((jump) => (view.previewOnly.tagsByJumpId.get(jump.id) ?? []).filter((tagView) => tagView.category === 'progression').map((tagView) => tagView.name)))]
+  const progressionTags = [...new Set(jumps.flatMap((jump) => (view.tagsByJump.get(jump.id) ?? []).filter((tag) => tag.category === 'progression').map((tag) => tag.name)))]
   const firstJump = jumps[0]
 
   return [

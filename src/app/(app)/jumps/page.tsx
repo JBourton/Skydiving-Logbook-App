@@ -104,14 +104,14 @@ function Filters({ filters, isFiltered, view }: { filters: LogbookFilters; isFil
             ))}
           </select>
         </label>
-        {view.previewOnly.allTags.length > 0 ? (
+        {view.tags.length > 0 ? (
           <label>
             <span className="mb-1.5 block text-meta text-ink-soft">Tag</span>
             <select name="tag" defaultValue={filters.tag}>
               <option value="">Any</option>
-              {view.previewOnly.allTags.map((tagView) => (
-                <option key={tagView.name} value={tagView.name}>
-                  {tagView.name}
+              {view.tags.map((tag) => (
+                <option key={tag.id} value={tag.name}>
+                  {tag.name}
                 </option>
               ))}
             </select>

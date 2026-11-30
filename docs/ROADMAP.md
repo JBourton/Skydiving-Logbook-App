@@ -6,9 +6,10 @@ This is the running list of what's left to build, gathered from the frontend rev
 
 - [ ] Decide how progression is stored (licence, grades, sign-offs & their dates), then add the tables in migration 0001
 - [ ] Add a `logbook_pages` table for uploaded pages & make `jumps.ocr_source_id` a real foreign key
-- [ ] Build a `TagRepository` port & adapters (the tables already exist), & seed the starter tags on 1st sign-in
+- [ ] Let the jump form pick tags, add a starter tag set & manage tags in Settings (the tag port & adapters are built)
 - [ ] Build an `EquipmentRepository` port & adapters (the tables already exist)
 - [ ] Add jump partners to the jump repository (the table already exists)
+- [ ] Save reviewed scans with 1 multi-row `INSERT` (a `createMany` method), so a review saves all or nothing
 - [ ] Seed the `drop_zones` catalogue with UK drop zones & their coordinates, & add a way to add a missing one
 - [ ] Recreate & commit the seed & smoke-test scripts, which never made it into the repo
 - [ ] Judge deploy warnings by the licence held at the time of each jump, once progression has dates
@@ -62,5 +63,6 @@ This is the running list of what's left to build, gathered from the frontend rev
 
 ## Recently done
 
+- [x] `TagRepository` port with in-memory & Drizzle adapters, checked by shared contract tests
 - [x] Minimum opening heights confirmed against Operations Manual Section 8, so 3,000 ft for B licence & below & 2,500 ft for C licence & above
 - [x] Architecture diagrams updated for Next.js 16 & the built frontend

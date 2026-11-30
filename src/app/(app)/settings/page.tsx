@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { cookies } from 'next/headers'
 import { EmptyState, PageHeader, Readout, Section, TagChips, TextLink } from '~/components/Primitives'
 import { ThemeToggle } from '~/components/ThemeToggle'
-import type { TagCategory } from '~/lib/demo-data'
+import type { TagCategory } from '~/domain/tag'
 import { loadLogbook } from '~/lib/logbook-view'
 
 export const metadata: Metadata = { title: 'Settings' }
@@ -20,7 +20,7 @@ const quietButton = 'inline-flex min-h-14 items-center rounded-control bg-haze p
 export default async function SettingsPage() {
   const view = await loadLogbook()
   const theme = (await cookies()).get('theme')?.value === 'dark' ? 'dark' : 'light'
-  const { profile, allTags } = view.previewOnly
+  const { profile } = view.previewOnly
   const categories = Object.keys(tagCategoryNames) as TagCategory[]
 
   return (
@@ -45,10 +45,10 @@ export default async function SettingsPage() {
       </Section>
 
       <Section title="Tags" description="Tags are yours to rename & add to. A starter set arrives on 1st sign-in.">
-        {allTags.length > 0 ? (
+        {view.tags.length > 0 ? (
           <dl className="flex flex-col gap-5">
             {categories.map((category) => {
-              const names = allTags.filter((tagView) => tagView.category === category).map((tagView) => tagView.name)
+              const names = view.tags.filter((tag) => tag.category === category).map((tag) => tag.name)
               if (names.length === 0) return null
               return (
                 <div key={category} className="grid gap-2 sm:grid-cols-[9rem_1fr]">
@@ -61,7 +61,7 @@ export default async function SettingsPage() {
             })}
           </dl>
         ) : (
-          <EmptyState title="No tags yet">Tags switch on once the tag store is built.</EmptyState>
+          <EmptyState title="No tags yet">Adding your own tags, with a starter set to pick from, comes next.</EmptyState>
         )}
       </Section>
 

@@ -3,6 +3,7 @@ import { minimumOpeningHeightFt } from '~/domain/deploy-altitude'
 import type { DropZone } from '~/domain/drop-zone'
 import type { Jump } from '~/domain/jump'
 import type { LicenceLevel, ProgressionSnapshot } from '~/domain/progression'
+import type { Tag } from '~/domain/tag'
 import { getCurrentUserId } from '~/lib/current-user'
 import type { GearKind, PreviewOnlyData } from '~/lib/demo-data'
 import { todayIsoDate } from '~/lib/format'
@@ -20,6 +21,10 @@ export type LogbookView = {
   /** oldest 1st, as the repository returns them */
   jumps: Jump[]
   dropZones: DropZone[]
+  /** every tag the user has, in display order */
+  tags: Tag[]
+  /** the tags on each jump, keyed by jump id */
+  tagsByJump: ReadonlyMap<string, Tag[]>
   previewOnly: PreviewOnlyData
   dropZoneName: (dropZoneId: string | null) => string | null
   tagNamesFor: (jumpId: string) => string[]
@@ -28,13 +33,18 @@ export type LogbookView = {
 
 export async function loadLogbook(): Promise<LogbookView> {
   const userId = await getCurrentUserId()
-  const { jumpRepository, dropZoneRepository } = getServices()
-  const [jumps, dropZones] = await Promise.all([jumpRepository.listByUser(userId), dropZoneRepository.list()])
+  const { jumpRepository, dropZoneRepository, tagRepository } = getServices()
+  const [jumps, dropZones, tags, tagsByJump] = await Promise.all([
+    jumpRepository.listByUser(userId),
+    dropZoneRepository.list(),
+    tagRepository.listByUser(userId),
+    tagRepository.tagsByJump(userId),
+  ])
   const previewOnly = getPreviewOnlyData()
   const dropZoneNames = new Map(dropZones.map((dropZone) => [dropZone.id, dropZone.name]))
 
   const dropZoneName = (dropZoneId: string | null) => (dropZoneId === null ? null : (dropZoneNames.get(dropZoneId) ?? null))
-  const tagNamesFor = (jumpId: string) => (previewOnly.tagsByJumpId.get(jumpId) ?? []).map((tagView) => tagView.name)
+  const tagNamesFor = (jumpId: string) => (tagsByJump.get(jumpId) ?? []).map((tag) => tag.name)
 
   return {
     userId,
@@ -42,6 +52,8 @@ export async function loadLogbook(): Promise<LogbookView> {
     isDemo: isDemoMode(),
     jumps,
     dropZones,
+    tags,
+    tagsByJump,
     previewOnly,
     dropZoneName,
     tagNamesFor,
@@ -82,10 +94,10 @@ export function minimumOpeningFtFor(view: LogbookView): number {
 export function lastJumpDateByDiscipline(view: LogbookView): Map<string, string> {
   const lastDates = new Map<string, string>()
   for (const jump of view.jumps) {
-    for (const tagView of view.previewOnly.tagsByJumpId.get(jump.id) ?? []) {
-      if (tagView.category !== 'discipline') continue
-      const previous = lastDates.get(tagView.name)
-      if (previous === undefined || jump.date > previous) lastDates.set(tagView.name, jump.date)
+    for (const tag of view.tagsByJump.get(jump.id) ?? []) {
+      if (tag.category !== 'discipline') continue
+      const previous = lastDates.get(tag.name)
+      if (previous === undefined || jump.date > previous) lastDates.set(tag.name, jump.date)
     }
   }
   return lastDates

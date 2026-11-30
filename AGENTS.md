@@ -104,7 +104,7 @@ Never commit if `pnpm typecheck` fails.
 - **Adding a `console.log` "just for now".** Use the logger.
 - **Treating OCR output as truth.** Extracted jumps are always `JumpDraft`, never `Jump`. They become `Jump` only after the human review screen commits them.
 - **Hard-coding tag IDs.** Tags are user-editable. Read by name or by canonical key, never by numeric ID in code.
-- **Reading unbuilt features from anywhere but `getPreviewOnlyData()`.** Tags, gear, partners, weather and OCR drafts have no ports yet. Their sample data comes through that one function so it can be deleted field by field as each port lands.
+- **Reading unbuilt features from anywhere but `getPreviewOnlyData()`.** Gear, partners, weather and OCR drafts have no ports yet. Their sample data comes through that one function so it can be deleted field by field as each port lands.
 - **Using viewport breakpoints for components that live in columns.** Components like `JumpList` respond to their container (`@container` with `@4xl:` variants) so they work in a sidebar and full width alike.
 - **Writing tests that hit the network.** Use the in-memory adapters in `src/adapters/memory/`, or PGlite for the Drizzle contract tests. Never connect to Neon.
 
