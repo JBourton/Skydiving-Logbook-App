@@ -30,6 +30,11 @@ export type NewJump = {
   description?: string | null
   authoriser?: string | null
   ocrSourceId?: string | null
+  /**
+   * Tags to put on the jump, saved in the same step as the jump itself. Ids that aren't the user's
+   * own tags are ignored. On an update, leaving this out keeps the jump's current tags.
+   */
+  tagIds?: readonly string[]
 }
 
 export type JumpDraft = {

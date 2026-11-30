@@ -4,6 +4,7 @@ import { DrizzleJumpRepository } from '~/adapters/db/drizzle-jump-repository'
 import { DrizzleTagRepository } from '~/adapters/db/drizzle-tag-repository'
 import { InMemoryDropZoneRepository } from '~/adapters/memory/drop-zone-repository'
 import { InMemoryJumpRepository } from '~/adapters/memory/jump-repository'
+import { createInMemoryStore } from '~/adapters/memory/store'
 import { InMemoryTagRepository } from '~/adapters/memory/tag-repository'
 import { buildDemoLogbook, emptyPreviewOnlyData, type PreviewOnlyData } from '~/lib/demo-data'
 import { todayIsoDate } from '~/lib/format'
@@ -30,12 +31,13 @@ function getDemoState(): DemoState {
   const globalWithDemo = globalThis as typeof globalThis & { skydiveLogDemoState?: DemoState }
   if (!globalWithDemo.skydiveLogDemoState) {
     const demoLogbook = buildDemoLogbook(todayIsoDate())
-    const jumpRepository = new InMemoryJumpRepository(demoLogbook.jumps)
+    // 1 shared store, like 1 database, so the demo saves a jump & its tags together just as Postgres does
+    const store = createInMemoryStore({ jumps: demoLogbook.jumps, tags: demoLogbook.tags, jumpTags: demoLogbook.jumpTags })
     globalWithDemo.skydiveLogDemoState = {
       services: {
-        jumpRepository,
+        jumpRepository: new InMemoryJumpRepository(store),
         dropZoneRepository: new InMemoryDropZoneRepository(demoLogbook.dropZones),
-        tagRepository: new InMemoryTagRepository(jumpRepository, demoLogbook.tags, demoLogbook.jumpTags),
+        tagRepository: new InMemoryTagRepository(store),
       },
       previewOnly: demoLogbook.previewOnly,
     }

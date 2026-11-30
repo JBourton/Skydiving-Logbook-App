@@ -1,6 +1,6 @@
-import { and, eq, inArray, isNull, notInArray } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { type Database, isUniqueViolation, isUuid } from '~/adapters/db/postgres'
-import { jumpTags, jumps, tags } from '~/adapters/db/schema'
+import { jumpTags, tags } from '~/adapters/db/schema'
 import { compareTags, DuplicateTagNameError, type NewTag, type Tag } from '~/domain/tag'
 import type { TagRepository } from '~/ports/tag-repository'
 
@@ -41,34 +41,6 @@ export class DrizzleTagRepository implements TagRepository {
     }
     for (const jumpsTags of tagsByJumpId.values()) jumpsTags.sort(compareTags)
     return tagsByJumpId
-  }
-
-  async setJumpTags(userId: string, jumpId: string, tagIds: readonly string[]): Promise<boolean> {
-    if (!isUuid(jumpId)) return false
-    const [ownedJump] = await this.db
-      .select({ id: jumps.id })
-      .from(jumps)
-      .where(and(eq(jumps.userId, userId), eq(jumps.id, jumpId), isNull(jumps.archivedAt)))
-      .limit(1)
-    if (!ownedJump) return false
-
-    const candidateTagIds = tagIds.filter(isUuid)
-    const ownedTags =
-      candidateTagIds.length === 0
-        ? []
-        : await this.db.select({ id: tags.id }).from(tags).where(and(eq(tags.userId, userId), inArray(tags.id, candidateTagIds)))
-    const ownedTagIds = ownedTags.map((row) => row.id)
-
-    // Neon's HTTP driver can't hold a transaction open across statements, so I add the wanted tags
-    // before removing the rest. If the 2nd statement fails, the jump keeps a few extra tags instead of
-    // losing ones that were picked, & saving again tidies it up.
-    if (ownedTagIds.length > 0) {
-      await this.db.insert(jumpTags).values(ownedTagIds.map((tagId) => ({ jumpId, tagId }))).onConflictDoNothing()
-    }
-    await this.db
-      .delete(jumpTags)
-      .where(and(eq(jumpTags.jumpId, jumpId), ownedTagIds.length > 0 ? notInArray(jumpTags.tagId, ownedTagIds) : undefined))
-    return true
   }
 
   async rename(userId: string, tagId: string, name: string): Promise<Tag | null> {

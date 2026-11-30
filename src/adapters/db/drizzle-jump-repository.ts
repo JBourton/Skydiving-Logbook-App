@@ -1,6 +1,6 @@
-import { and, asc, eq, isNull, max } from 'drizzle-orm'
-import { type Database, isUniqueViolation } from '~/adapters/db/postgres'
-import { jumps } from '~/adapters/db/schema'
+import { and, asc, eq, inArray, isNull, max, notInArray, sql } from 'drizzle-orm'
+import { type Database, isUniqueViolation, isUuid } from '~/adapters/db/postgres'
+import { jumpTags, jumps, tags } from '~/adapters/db/schema'
 import {
   DuplicateJumpNumberError,
   type Jump,
@@ -14,6 +14,29 @@ export type { Database }
 function isDuplicateJumpNumberError(error: unknown): boolean {
   return isUniqueViolation(error, 'jumps_user_number_unique')
 }
+
+// the columns a NewJump sets, shared by create & update. ocrSourceId stays out of updates, since it
+// records where a jump came from
+function jumpColumns(newJump: NewJump) {
+  return {
+    jumpNumber: newJump.jumpNumber,
+    date: newJump.date,
+    dropZoneId: newJump.dropZoneId ?? null,
+    aircraft: newJump.aircraft ?? null,
+    exitAltitudeFt: newJump.exitAltitudeFt ?? null,
+    deployAltitudeFt: newJump.deployAltitudeFt ?? null,
+    delaySeconds: newJump.delaySeconds ?? null,
+    canopySizeFt2: newJump.canopySizeFt2 ?? null,
+    description: newJump.description ?? null,
+    authoriser: newJump.authoriser ?? null,
+  }
+}
+
+// INSERT ... SELECT needs every jump_tags column in table order, created_at included
+function linkCreatedAt() {
+  return sql<Date>`now()`.as('created_at')
+}
+
 
 function toJump(row: typeof jumps.$inferSelect): Jump {
   return {
@@ -40,35 +63,36 @@ export class DrizzleJumpRepository implements JumpRepository {
   constructor(private readonly db: Database) {}
 
   async create(userId: string, newJump: NewJump): Promise<Jump> {
+    const values = { userId, ...jumpColumns(newJump), ocrSourceId: newJump.ocrSourceId ?? null }
+    const candidateTagIds = (newJump.tagIds ?? []).filter(isUuid)
+
     try {
-      const [row] = await this.db
-        .insert(jumps)
-        .values({
-          userId,
-          jumpNumber: newJump.jumpNumber,
-          date: newJump.date,
-          dropZoneId: newJump.dropZoneId ?? null,
-          aircraft: newJump.aircraft ?? null,
-          exitAltitudeFt: newJump.exitAltitudeFt ?? null,
-          deployAltitudeFt: newJump.deployAltitudeFt ?? null,
-          delaySeconds: newJump.delaySeconds ?? null,
-          canopySizeFt2: newJump.canopySizeFt2 ?? null,
-          description: newJump.description ?? null,
-          authoriser: newJump.authoriser ?? null,
-          ocrSourceId: newJump.ocrSourceId ?? null,
-        })
-        .returning()
-
-      if (!row) {
-        throw new Error('Jump insert returned no row')
+      if (candidateTagIds.length === 0) {
+        const [row] = await this.db.insert(jumps).values(values).returning()
+        if (!row) throw new Error('Jump insert returned no row')
+        return toJump(row)
       }
 
+      // 1 statement: insert the jump, then link it to whichever of those tags the user owns. Postgres
+      // runs a statement all-or-nothing, so the jump & its tags are saved together or not at all.
+      const insertedJump = this.db.$with('inserted_jump').as(this.db.insert(jumps).values(values).returning())
+      const addedLinks = this.db.$with('added_links').as(
+        this.db
+          .insert(jumpTags)
+          .select(
+            this.db
+              .select({ jumpId: insertedJump.id, tagId: tags.id, createdAt: linkCreatedAt() })
+              .from(insertedJump)
+              .innerJoin(tags, and(eq(tags.userId, userId), inArray(tags.id, candidateTagIds))),
+          )
+          .returning({ tagId: jumpTags.tagId }),
+      )
+      const [row] = await this.db.with(insertedJump, addedLinks).select().from(insertedJump)
+      if (!row) throw new Error('Jump insert returned no row')
       return toJump(row)
-    } catch (error) {
-      if (isDuplicateJumpNumberError(error)) {
-        throw new DuplicateJumpNumberError(userId, newJump.jumpNumber)
-      }
-      throw error
+    } catch (createJumpError) {
+      if (isDuplicateJumpNumberError(createJumpError)) throw new DuplicateJumpNumberError(userId, newJump.jumpNumber)
+      throw createJumpError
     }
   }
 
@@ -99,37 +123,43 @@ export class DrizzleJumpRepository implements JumpRepository {
   }
 
   async update(userId: string, id: string, changes: NewJump): Promise<Jump | null> {
-    try {
-      const [row] = await this.db
-        .update(jumps)
-        .set({
-          jumpNumber: changes.jumpNumber,
-          date: changes.date,
-          dropZoneId: changes.dropZoneId ?? null,
-          aircraft: changes.aircraft ?? null,
-          exitAltitudeFt: changes.exitAltitudeFt ?? null,
-          deployAltitudeFt: changes.deployAltitudeFt ?? null,
-          delaySeconds: changes.delaySeconds ?? null,
-          canopySizeFt2: changes.canopySizeFt2 ?? null,
-          description: changes.description ?? null,
-          authoriser: changes.authoriser ?? null,
-          updatedAt: new Date(),
-        })
-        .where(
-          and(
-            eq(jumps.userId, userId),
-            eq(jumps.id, id),
-            isNull(jumps.archivedAt),
-          ),
-        )
-        .returning()
+    const updateJump = this.db
+      .update(jumps)
+      .set({ ...jumpColumns(changes), updatedAt: new Date() })
+      .where(and(eq(jumps.userId, userId), eq(jumps.id, id), isNull(jumps.archivedAt)))
+      .returning()
 
-      return row ? toJump(row) : null
-    } catch (error) {
-      if (isDuplicateJumpNumberError(error)) {
-        throw new DuplicateJumpNumberError(userId, changes.jumpNumber)
+    try {
+      if (changes.tagIds === undefined) {
+        const [row] = await updateJump
+        return row ? toJump(row) : null
       }
-      throw error
+
+      // 1 statement again: update the jump, unlink the tags no longer wanted & link the new ones. The
+      // removals & additions touch different rows, so they can't trip over each other.
+      const candidateTagIds = changes.tagIds.filter(isUuid)
+      const updatedJump = this.db.$with('updated_jump').as(updateJump)
+      const wantedTags = this.db
+        .$with('wanted_tags')
+        .as(this.db.select({ id: tags.id }).from(tags).where(and(eq(tags.userId, userId), candidateTagIds.length > 0 ? inArray(tags.id, candidateTagIds) : sql`false`)))
+      const removedLinks = this.db.$with('removed_links').as(
+        this.db
+          .delete(jumpTags)
+          .where(and(inArray(jumpTags.jumpId, this.db.select({ id: updatedJump.id }).from(updatedJump)), notInArray(jumpTags.tagId, this.db.select({ id: wantedTags.id }).from(wantedTags))))
+          .returning({ tagId: jumpTags.tagId }),
+      )
+      const addedLinks = this.db.$with('added_links').as(
+        this.db
+          .insert(jumpTags)
+          .select(this.db.select({ jumpId: updatedJump.id, tagId: wantedTags.id, createdAt: linkCreatedAt() }).from(updatedJump).innerJoin(wantedTags, sql`true`))
+          .onConflictDoNothing()
+          .returning({ tagId: jumpTags.tagId }),
+      )
+      const [row] = await this.db.with(updatedJump, wantedTags, removedLinks, addedLinks).select().from(updatedJump)
+      return row ? toJump(row) : null
+    } catch (updateJumpError) {
+      if (isDuplicateJumpNumberError(updateJumpError)) throw new DuplicateJumpNumberError(userId, changes.jumpNumber)
+      throw updateJumpError
     }
   }
 
