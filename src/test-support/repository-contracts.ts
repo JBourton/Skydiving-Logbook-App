@@ -2,8 +2,10 @@ import { randomUUID } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { DropZone } from '~/domain/drop-zone'
 import { DuplicateJumpNumberError } from '~/domain/jump'
+import { DuplicateTagNameError } from '~/domain/tag'
 import type { DropZoneRepository } from '~/ports/drop-zone-repository'
 import type { JumpRepository } from '~/ports/jump-repository'
+import type { TagRepository } from '~/ports/tag-repository'
 
 export type JumpRepositoryHarness = {
   repository: JumpRepository
@@ -251,4 +253,100 @@ function makeDropZone(name: string): DropZone {
     createdByUserId: null,
     createdAt: new Date(),
   }
+}
+
+export type TagRepositoryHarness = {
+  tags: TagRepository
+  jumps: JumpRepository
+  createUser: () => Promise<string>
+  dispose?: () => Promise<void>
+}
+
+// tags need jumps to hang on, so the harness hands over a jump repository wired to the same storage
+export function runTagRepositoryContract(name: string, createHarness: () => Promise<TagRepositoryHarness>): void {
+  describe(name, () => {
+    let harness: TagRepositoryHarness
+
+    beforeEach(async () => {
+      harness = await createHarness()
+    })
+
+    afterEach(async () => {
+      await harness?.dispose?.()
+    })
+
+    it('lists tags in category order, then by name with numbers sorted naturally', async () => {
+      const userId = await harness.createUser()
+      await harness.tags.create(userId, { name: '2-way', category: 'custom' })
+      await harness.tags.create(userId, { name: 'Formation', category: 'discipline', canonicalKey: 'fs' })
+      await harness.tags.create(userId, { name: 'AFF 10', category: 'progression' })
+      await harness.tags.create(userId, { name: 'AFF 2', category: 'progression' })
+
+      const listed = await harness.tags.listByUser(userId)
+      expect(listed.map((tag) => tag.name)).toEqual(['AFF 2', 'AFF 10', 'Formation', '2-way'])
+      expect(listed.find((tag) => tag.name === 'Formation')?.canonicalKey).toBe('fs')
+      expect(listed.find((tag) => tag.name === '2-way')?.canonicalKey).toBeNull()
+    })
+
+    it('rejects a 2nd tag with the same name for the same user only', async () => {
+      const userId = await harness.createUser()
+      const otherUserId = await harness.createUser()
+      await harness.tags.create(userId, { name: 'Formation', category: 'discipline' })
+
+      await expect(harness.tags.create(userId, { name: 'Formation', category: 'custom' })).rejects.toBeInstanceOf(DuplicateTagNameError)
+      await expect(harness.tags.create(otherUserId, { name: 'Formation', category: 'discipline' })).resolves.toMatchObject({ name: 'Formation' })
+    })
+
+    it("doesn't expose one user's tags to another", async () => {
+      const userId = await harness.createUser()
+      const otherUserId = await harness.createUser()
+      await harness.tags.create(userId, { name: 'Solo', category: 'discipline' })
+
+      expect(await harness.tags.listByUser(otherUserId)).toEqual([])
+    })
+
+    it("replaces a jump's tags & reads them back per jump", async () => {
+      const userId = await harness.createUser()
+      const jump = await harness.jumps.create(userId, { jumpNumber: 1, date: '2026-05-01' })
+      const solo = await harness.tags.create(userId, { name: 'Solo', category: 'discipline' })
+      const hopAndPop = await harness.tags.create(userId, { name: 'Hop & pop', category: 'event_type' })
+      const student = await harness.tags.create(userId, { name: 'Student', category: 'role' })
+
+      expect(await harness.tags.setJumpTags(userId, jump.id, [hopAndPop.id, solo.id])).toBe(true)
+      expect((await harness.tags.tagsByJump(userId)).get(jump.id)?.map((tag) => tag.name)).toEqual(['Solo', 'Hop & pop'])
+
+      await harness.tags.setJumpTags(userId, jump.id, [solo.id, student.id])
+      expect((await harness.tags.tagsByJump(userId)).get(jump.id)?.map((tag) => tag.name)).toEqual(['Solo', 'Student'])
+
+      await harness.tags.setJumpTags(userId, jump.id, [])
+      expect((await harness.tags.tagsByJump(userId)).has(jump.id)).toBe(false)
+    })
+
+    it("ignores tag ids that aren't the user's own", async () => {
+      const userId = await harness.createUser()
+      const otherUserId = await harness.createUser()
+      const jump = await harness.jumps.create(userId, { jumpNumber: 1, date: '2026-05-01' })
+      const ownTag = await harness.tags.create(userId, { name: 'Solo', category: 'discipline' })
+      const someoneElsesTag = await harness.tags.create(otherUserId, { name: 'Formation', category: 'discipline' })
+
+      await harness.tags.setJumpTags(userId, jump.id, [ownTag.id, someoneElsesTag.id, randomUUID(), 'not-a-tag-id'])
+
+      expect((await harness.tags.tagsByJump(userId)).get(jump.id)?.map((tag) => tag.id)).toEqual([ownTag.id])
+      expect((await harness.tags.tagsByJump(otherUserId)).size).toBe(0)
+    })
+
+    it("refuses to tag a jump that isn't the user's active jump", async () => {
+      const userId = await harness.createUser()
+      const otherUserId = await harness.createUser()
+      const jump = await harness.jumps.create(userId, { jumpNumber: 1, date: '2026-05-01' })
+      const ownTag = await harness.tags.create(userId, { name: 'Solo', category: 'discipline' })
+      const someoneElsesTag = await harness.tags.create(otherUserId, { name: 'Solo', category: 'discipline' })
+
+      expect(await harness.tags.setJumpTags(otherUserId, jump.id, [someoneElsesTag.id])).toBe(false)
+      expect(await harness.tags.setJumpTags(userId, 'not-a-jump-id', [ownTag.id])).toBe(false)
+      await harness.jumps.archive(userId, jump.id)
+      expect(await harness.tags.setJumpTags(userId, jump.id, [ownTag.id])).toBe(false)
+      expect((await harness.tags.tagsByJump(userId)).size).toBe(0)
+    })
+  })
 }

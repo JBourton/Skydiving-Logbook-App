@@ -1,6 +1,5 @@
 import { and, asc, eq, isNull, max } from 'drizzle-orm'
-import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core'
-import * as schema from '~/adapters/db/schema'
+import { type Database, isUniqueViolation } from '~/adapters/db/postgres'
 import { jumps } from '~/adapters/db/schema'
 import {
   DuplicateJumpNumberError,
@@ -9,31 +8,11 @@ import {
 } from '~/domain/jump'
 import type { JumpRepository } from '~/ports/jump-repository'
 
-export type Database = PgDatabase<PgQueryResultHKT, typeof schema>
-
-type PostgresErrorLike = {
-  code?: unknown
-  constraint?: unknown
-  cause?: unknown
-}
+// kept as an export so existing imports of Database from this file still work
+export type { Database }
 
 function isDuplicateJumpNumberError(error: unknown): boolean {
-  const seen = new Set<unknown>()
-  let current: unknown = error
-
-  while (current !== null && typeof current === 'object' && !seen.has(current)) {
-    seen.add(current)
-    const candidate = current as PostgresErrorLike
-    if (
-      candidate.code === '23505' &&
-      candidate.constraint === 'jumps_user_number_unique'
-    ) {
-      return true
-    }
-    current = candidate.cause
-  }
-
-  return false
+  return isUniqueViolation(error, 'jumps_user_number_unique')
 }
 
 function toJump(row: typeof jumps.$inferSelect): Jump {
