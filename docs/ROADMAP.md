@@ -6,7 +6,6 @@ This is the running list of what's left to build, gathered from the frontend rev
 
 - [ ] Decide how progression is stored (licence, grades, sign-offs & their dates), then add the tables in the next migration (0002)
 - [ ] Add a `logbook_pages` table for uploaded pages & make `jumps.ocr_source_id` a real foreign key
-- [ ] Build an `EquipmentRepository` port & adapters (the tables already exist)
 - [ ] Add jump partners to the jump repository (the table already exists)
 - [ ] Save reviewed scans with 1 multi-row `INSERT` (a `createMany` method), so a review saves all or nothing
 - [ ] Seed the `drop_zones` catalogue with UK drop zones & their coordinates, & add a way to add a missing one
@@ -62,6 +61,7 @@ This is the running list of what's left to build, gathered from the frontend rev
 
 ## Recently done
 
+- [x] Gear: an `EquipmentRepository` with both adapters, the Gear pages on real data & a gear picker in the jump form, where your last jump's kit carries over
 - [x] A jump & its tags are saved in 1 SQL statement, so they're stored together or not at all
 - [x] Retiring tags, with a one-tap tidy-up for old progression tags (migration 0001 adds `tags.retired_at`)
 - [x] Zod kept out of the browser bundle
