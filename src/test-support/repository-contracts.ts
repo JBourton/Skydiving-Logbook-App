@@ -2,10 +2,12 @@ import { randomUUID } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { DropZone } from '~/domain/drop-zone'
 import { DuplicateJumpNumberError } from '~/domain/jump'
+import { DuplicateQualificationError, DuplicateSignOffError } from '~/domain/qualification'
 import { DuplicateTagNameError } from '~/domain/tag'
 import type { DropZoneRepository } from '~/ports/drop-zone-repository'
 import type { EquipmentRepository } from '~/ports/equipment-repository'
 import type { JumpRepository } from '~/ports/jump-repository'
+import type { ProgressionRepository } from '~/ports/progression-repository'
 import type { TagRepository } from '~/ports/tag-repository'
 
 export type JumpRepositoryHarness = {
@@ -537,6 +539,109 @@ export function runEquipmentRepositoryContract(name: string, createHarness: () =
       const equipmentByJump = await harness.equipment.equipmentByJump(userId)
       expect(gearOn(equipmentByJump, firstJump.id)).toEqual(['G4'])
       expect(equipmentByJump.has(secondJump.id)).toBe(false)
+    })
+  })
+}
+
+export type ProgressionRepositoryHarness = {
+  progression: ProgressionRepository
+  jumps: JumpRepository
+  createUser: () => Promise<string>
+  dispose?: () => Promise<void>
+}
+
+// awards can point at the jump they were signed on, so the harness hands over a jump repository sharing
+// the same storage, the way the tag & gear contracts do
+export function runProgressionRepositoryContract(name: string, createHarness: () => Promise<ProgressionRepositoryHarness>): void {
+  describe(name, () => {
+    let harness: ProgressionRepositoryHarness
+
+    beforeEach(async () => {
+      harness = await createHarness()
+    })
+
+    afterEach(async () => {
+      await harness?.dispose?.()
+    })
+
+    it('records licences & grades with their dates, & lists licences 1st', async () => {
+      const userId = await harness.createUser()
+      expect(await harness.progression.listQualifications(userId)).toEqual([])
+
+      await harness.progression.recordQualification(userId, { code: 'FS1', awardedOn: '2025-09-20', awardedBy: 'Advanced instructor' })
+      await harness.progression.recordQualification(userId, { code: 'B', awardedOn: '2026-08-02' })
+      await harness.progression.recordQualification(userId, { code: 'A', awardedOn: '2025-06-14' })
+
+      const listed = await harness.progression.listQualifications(userId)
+      expect(listed.map((qualification) => `${qualification.kind} ${qualification.code} ${qualification.awardedOn}`)).toEqual(['licence A 2025-06-14', 'licence B 2026-08-02', 'grade FS1 2025-09-20'])
+      expect(listed[2]).toMatchObject({ userId, awardedBy: 'Advanced instructor', jumpId: null })
+      expect(listed[0].awardedBy).toBeNull()
+    })
+
+    it('refuses a licence or grade already held, though another jumper can hold the same one', async () => {
+      const userId = await harness.createUser()
+      const otherUserId = await harness.createUser()
+      await harness.progression.recordQualification(userId, { code: 'A', awardedOn: '2025-06-14' })
+
+      await expect(harness.progression.recordQualification(userId, { code: 'A', awardedOn: '2025-07-01' })).rejects.toBeInstanceOf(DuplicateQualificationError)
+      await expect(harness.progression.recordQualification(otherUserId, { code: 'A', awardedOn: '2025-07-01' })).resolves.toMatchObject({ userId: otherUserId, code: 'A' })
+      expect(await harness.progression.listQualifications(userId)).toHaveLength(1)
+    })
+
+    it('corrects an award by removing it & recording it again, & only ever removes your own', async () => {
+      const userId = await harness.createUser()
+      const otherUserId = await harness.createUser()
+      const mistyped = await harness.progression.recordQualification(userId, { code: 'CT1', awardedOn: '2026-07-14' })
+
+      expect(await harness.progression.listQualifications(otherUserId)).toEqual([])
+      expect(await harness.progression.removeQualification(otherUserId, mistyped.id)).toBe(false)
+      expect(await harness.progression.removeQualification(userId, 'not-an-id')).toBe(false)
+
+      expect(await harness.progression.removeQualification(userId, mistyped.id)).toBe(true)
+      await harness.progression.recordQualification(userId, { code: 'CT1', awardedOn: '2026-07-04' })
+      expect((await harness.progression.listQualifications(userId)).map((qualification) => qualification.awardedOn)).toEqual(['2026-07-04'])
+    })
+
+    it("links the jump an award was signed on, but never someone else's jump or an archived one", async () => {
+      const userId = await harness.createUser()
+      const otherUserId = await harness.createUser()
+      const ownJump = await harness.jumps.create(userId, { jumpNumber: 18, date: '2025-06-14' })
+      const archivedJump = await harness.jumps.create(userId, { jumpNumber: 19, date: '2025-06-15' })
+      await harness.jumps.archive(userId, archivedJump.id)
+      const someoneElsesJump = await harness.jumps.create(otherUserId, { jumpNumber: 18, date: '2025-06-14' })
+
+      const linked = await harness.progression.recordQualification(userId, { code: 'A', awardedOn: '2025-06-14', jumpId: ownJump.id })
+      const onArchivedJump = await harness.progression.recordQualification(userId, { code: 'FS1', awardedOn: '2025-06-15', jumpId: archivedJump.id })
+      const onSomeoneElsesJump = await harness.progression.recordSignOff(userId, { qualificationCode: 'JM1', itemKey: 'jm1-spotting', signedOn: '2025-06-14', jumpId: someoneElsesJump.id })
+
+      expect(linked.jumpId).toBe(ownJump.id)
+      expect(onArchivedJump.jumpId).toBeNull()
+      expect(onSomeoneElsesJump.jumpId).toBeNull()
+    })
+
+    it("records sign-offs towards a grade that isn't held yet, in checklist order", async () => {
+      const userId = await harness.createUser()
+      await harness.progression.recordSignOff(userId, { qualificationCode: 'JM1', itemKey: 'jm1-packing-brief', signedOn: '2026-08-15', signedBy: 'Instructor' })
+      await harness.progression.recordSignOff(userId, { qualificationCode: 'JM1', itemKey: 'jm1-spotting', signedOn: '2026-08-22' })
+
+      const listed = await harness.progression.listSignOffs(userId)
+      expect(listed.map((signOff) => signOff.itemKey)).toEqual(['jm1-spotting', 'jm1-packing-brief'])
+      expect(listed[1]).toMatchObject({ userId, qualificationCode: 'JM1', signedOn: '2026-08-15', signedBy: 'Instructor', jumpId: null })
+      expect(await harness.progression.listQualifications(userId)).toEqual([])
+    })
+
+    it('refuses an item already signed & removes one signed by mistake, but only your own', async () => {
+      const userId = await harness.createUser()
+      const otherUserId = await harness.createUser()
+      const spotting = await harness.progression.recordSignOff(userId, { qualificationCode: 'JM1', itemKey: 'jm1-spotting', signedOn: '2026-08-22' })
+
+      await expect(harness.progression.recordSignOff(userId, { qualificationCode: 'JM1', itemKey: 'jm1-spotting', signedOn: '2026-08-23' })).rejects.toBeInstanceOf(DuplicateSignOffError)
+      expect(await harness.progression.listSignOffs(otherUserId)).toEqual([])
+      expect(await harness.progression.removeSignOff(otherUserId, spotting.id)).toBe(false)
+      expect(await harness.progression.removeSignOff(userId, 'not-an-id')).toBe(false)
+
+      expect(await harness.progression.removeSignOff(userId, spotting.id)).toBe(true)
+      expect(await harness.progression.listSignOffs(userId)).toEqual([])
     })
   })
 }

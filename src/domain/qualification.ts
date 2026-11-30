@@ -1,4 +1,4 @@
-import { type GradeCode, highestLicence, isLicenceCode, type LicenceCode, type LicenceLevel } from './progression'
+import { type GradeCode, gradeCodes, gradeSignOffs, highestLicence, isGradeCode, isLicenceCode, type LicenceCode, type LicenceLevel, licenceLevels } from './progression'
 
 // a licence or grade you hold, & the checklist items an instructor has signed towards one. These are
 // awarded on the ground rather than on a jump, although each one can point at the jump it was signed
@@ -20,8 +20,9 @@ export type Qualification = {
   createdAt: Date
 }
 
+// no kind here: licence & grade codes never overlap, so the repository works the kind out from the
+// code, & a grade can't be recorded as a licence by mistake
 export type NewQualification = {
-  kind: QualificationKind
   code: LicenceCode | GradeCode
   awardedOn: string
   awardedBy?: string | null
@@ -79,4 +80,66 @@ export function currentLicence(qualifications: readonly HeldQualification[]): Li
  */
 export function licenceOn(qualifications: readonly Pick<Qualification, 'kind' | 'code' | 'awardedOn'>[], date: string): LicenceLevel {
   return highestLicence(licencesHeld(qualifications.filter((qualification) => qualification.awardedOn <= date))) ?? 'student'
+}
+
+/** Licences & grades share 1 table, & their codes never overlap, so the code alone says which it is. */
+export function qualificationKindOf(code: LicenceCode | GradeCode): QualificationKind {
+  return isLicenceCode(code) ? 'licence' : 'grade'
+}
+
+/** The grades held, for the progression snapshot. */
+export function gradesHeld(qualifications: readonly HeldQualification[]): GradeCode[] {
+  return qualifications
+    .filter((qualification) => qualification.kind === 'grade')
+    .map((qualification) => qualification.code)
+    .filter(isGradeCode)
+}
+
+// licences 1st, lowest to highest, then grades in the order the domain lists them
+function qualificationRank(qualification: HeldQualification): number {
+  if (qualification.kind === 'licence') return (licenceLevels as readonly string[]).indexOf(qualification.code)
+  return licenceLevels.length + (gradeCodes as readonly string[]).indexOf(qualification.code)
+}
+
+/** Licences 1st, A to D, then grades in the domain's order (JM1, CT1, CT2...). */
+export function compareQualifications(a: HeldQualification, b: HeldQualification): number {
+  return qualificationRank(a) - qualificationRank(b)
+}
+
+type ListedSignOff = Pick<SignOff, 'qualificationCode' | 'itemKey'>
+
+function checklistPosition(signOff: ListedSignOff): number {
+  const position = (gradeSignOffs[signOff.qualificationCode] ?? []).findIndex((item) => item.key === signOff.itemKey)
+  // an item the checklist no longer lists goes after the ones it does
+  return position === -1 ? Number.MAX_SAFE_INTEGER : position
+}
+
+/** Grades in the domain's order, & each grade's items in checklist order. */
+export function compareSignOffs(a: ListedSignOff, b: ListedSignOff): number {
+  const gradeOrder = gradeCodes.indexOf(a.qualificationCode) - gradeCodes.indexOf(b.qualificationCode)
+  return gradeOrder !== 0 ? gradeOrder : checklistPosition(a) - checklistPosition(b)
+}
+
+export class DuplicateQualificationError extends Error {
+  readonly userId: string
+  readonly qualificationCode: string
+
+  constructor(userId: string, qualificationCode: string) {
+    super(`User ${userId} already holds ${qualificationCode}`)
+    this.name = 'DuplicateQualificationError'
+    this.userId = userId
+    this.qualificationCode = qualificationCode
+  }
+}
+
+export class DuplicateSignOffError extends Error {
+  readonly userId: string
+  readonly itemKey: string
+
+  constructor(userId: string, itemKey: string) {
+    super(`User ${userId} already has ${itemKey} signed off`)
+    this.name = 'DuplicateSignOffError'
+    this.userId = userId
+    this.itemKey = itemKey
+  }
 }

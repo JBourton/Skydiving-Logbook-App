@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { currencyStatus } from './currency'
-import { currentLicence, licenceOn, type Qualification, recordedLicence } from './qualification'
+import { compareQualifications, currentLicence, gradesHeld, licenceOn, type Qualification, qualificationKindOf, recordedLicence } from './qualification'
 
 function award(code: Qualification['code'], awardedOn: string, kind: Qualification['kind'] = 'licence'): Qualification {
   return { id: `qualification-${code}`, userId: 'jumper-1', kind, code, awardedOn, awardedBy: null, jumpId: null, createdAt: new Date(`${awardedOn}T12:00:00Z`) }
@@ -53,5 +53,18 @@ describe('the licence held on a given day', () => {
     const mistyped = [award('A', '2025-06-14'), award('B', '2027-08-02')]
     expect(licenceOn(mistyped, '2026-12-01')).toBe('A')
     expect(currentLicence(mistyped)).toBe('B')
+  })
+})
+
+describe('reading & ordering awards', () => {
+  it('lists licences 1st, lowest 1st, then grades in the order the domain gives them', () => {
+    const shuffled = [award('CT1', '2026-07-04', 'grade'), award('B', '2026-08-02'), award('JM1', '2026-09-01', 'grade'), award('A', '2025-06-14')]
+    expect([...shuffled].sort(compareQualifications).map((qualification) => qualification.code)).toEqual(['A', 'B', 'JM1', 'CT1'])
+  })
+
+  it('tells a licence from a grade by its code alone, & picks the grades out for the snapshot', () => {
+    expect(qualificationKindOf('C')).toBe('licence')
+    expect(qualificationKindOf('TR1')).toBe('grade')
+    expect(gradesHeld(aThenB)).toEqual(['FS1'])
   })
 })

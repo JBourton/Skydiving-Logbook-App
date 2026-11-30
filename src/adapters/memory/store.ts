@@ -1,5 +1,6 @@
 import type { EquipmentItem } from '~/domain/equipment'
 import type { Jump } from '~/domain/jump'
+import type { Qualification, SignOff } from '~/domain/qualification'
 import type { Tag } from '~/domain/tag'
 
 export type JumpTagLink = { jumpId: string; tagId: string }
@@ -15,6 +16,8 @@ export type InMemoryStore = {
   jumpTags: JumpTagLink[]
   equipment: EquipmentItem[]
   jumpEquipment: JumpEquipmentLink[]
+  qualifications: Qualification[]
+  signOffs: SignOff[]
 }
 
 export function createInMemoryStore(seed: Partial<InMemoryStore> = {}): InMemoryStore {
@@ -24,5 +27,7 @@ export function createInMemoryStore(seed: Partial<InMemoryStore> = {}): InMemory
     jumpTags: (seed.jumpTags ?? []).map((link) => ({ ...link })),
     equipment: (seed.equipment ?? []).map((item) => ({ ...item })),
     jumpEquipment: (seed.jumpEquipment ?? []).map((link) => ({ ...link })),
+    qualifications: (seed.qualifications ?? []).map((qualification) => ({ ...qualification })),
+    signOffs: (seed.signOffs ?? []).map((signOff) => ({ ...signOff })),
   }
 }
