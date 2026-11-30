@@ -94,7 +94,7 @@ To use a real database, remove `DATA_SOURCE` from `.env.local`, then add `DATABA
 | Today, stats & year in review | Built | Currency, rolling totals, heatmap & personal bests |
 | Licence progression & currency | Built | Licence & grades come from sample data until they can be stored |
 | JSON backup | Built | `/api/export` |
-| Tags & per-discipline currency | Designed | Needs a tag repository |
+| Tags & per-discipline currency | Partly built | Stored & read through their own repository, with tagging in the jump form next |
 | Gear & per-item history | Designed | Needs an equipment repository |
 | Scanning logbook pages | Designed | Needs OCR & storage adapters, plus a table for uploaded pages |
 | Jump partners & weather (beta) | Designed | Each needs its own port |
@@ -111,13 +111,13 @@ The app follows a ports-and-adapters architecture, so every external service sit
 
 <p align="center"><img src="docs/architecture_diagrams/skydive_log_system_architecture.svg" alt="System architecture diagram" width="85%"></p>
 
-The diagram follows a request from the browser to the data. The Next.js 16 app reaches the database only through the repository layer, which `lib/services.ts` wires together. Green boxes exist today & dashed grey boxes are planned, so at the moment Neon Postgres is the only external service in use, & only 2 of its 9 tables (jumps & drop zones) are wired up. Sign-in, OCR & photo storage will each arrive as an adapter behind its own port, which keeps every page unaware of the provider behind it.
+The diagram follows a request from the browser to the data. The Next.js 16 app reaches the database only through the repository layer, which `lib/services.ts` wires together. Green boxes exist today & dashed grey boxes are planned, so at the moment Neon Postgres is the only external service in use, & 4 of its 9 tables (jumps, drop zones, tags & the links between jumps & tags) are wired up. Sign-in, OCR & photo storage will each arrive as an adapter behind its own port, which keeps every page unaware of the provider behind it.
 
 ### Ports & adapters
 
 <p align="center"><img src="docs/architecture_diagrams/skydive_log_ports_and_adapters.svg" alt="Ports and adapters diagram" width="85%"></p>
 
-This diagram zooms in on the code itself. On the left, imports only ever point downwards, so the pure domain rules at the bottom never depend on Next.js, the database or a provider. On the right, the adapters implement the port interfaces & the same contract tests run against both, with the Drizzle adapter tested on PGlite (Postgres compiled to run in-process) & the in-memory adapter doubling as the engine behind demo mode. The grey box is the next phase, which adds ports for tags, gear, progression, OCR & storage.
+This diagram zooms in on the code itself. On the left, imports only ever point downwards, so the pure domain rules at the bottom never depend on Next.js, the database or a provider. On the right, the adapters implement the port interfaces & the same contract tests run against both, with the Drizzle adapter tested on PGlite (Postgres compiled to run in-process) & the in-memory adapter doubling as the engine behind demo mode. The grey box is the next phase, which adds ports for gear, progression, OCR & storage.
 
 ### Stack
 
@@ -166,7 +166,7 @@ docs/               # architecture, ADRs, diagrams, roadmap & screenshots
 | `pnpm db:generate` | Generates a migration from schema changes |
 | `pnpm db:migrate` | Applies pending migrations |
 
-`pnpm test` runs 55 tests covering the British Skydiving rules, the logbook statistics & the repository contracts, which run against both adapters. Design tokens live in `src/app/globals.css`, & Tailwind's default palette & type scale are cleared so only the tokens can be used. If you're an AI coding assistant, read [AGENTS.md](AGENTS.md) 1st.
+`pnpm test` runs 69 tests covering the British Skydiving rules, the logbook statistics & the repository contracts, which run against both adapters. Design tokens live in `src/app/globals.css`, & Tailwind's default palette & type scale are cleared so only the tokens can be used. If you're an AI coding assistant, read [AGENTS.md](AGENTS.md) 1st.
 
 ## Licence
 

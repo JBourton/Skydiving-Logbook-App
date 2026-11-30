@@ -3,6 +3,7 @@ import type { DropZone } from '~/domain/drop-zone'
 import type { Jump, JumpDraft } from '~/domain/jump'
 import { estimateFreefallSeconds } from '~/domain/logbook-insights'
 import type { GradeCode, LicenceLevel } from '~/domain/progression'
+import type { Tag, TagCategory } from '~/domain/tag'
 
 // a made-up jumper part way to their B licence: AFF last spring, FS1 & CT1 done, JM1 outstanding.
 // Dates are counted back from today so demo currency never quietly lapses.
@@ -12,12 +13,8 @@ export const demoSettings = {
 }
 
 // ─── view models for features whose ports don't exist yet ────────────────────
-// These describe what the UI needs. When a port lands (tags, gear, partners...), its page reads
+// These describe what the UI needs. When a port lands (gear, partners...), its page reads
 // the port instead & the matching field here goes.
-
-export type TagCategory = 'progression' | 'discipline' | 'event_type' | 'role' | 'custom'
-
-export type TagView = { name: string; category: TagCategory; canonicalKey: string | null }
 
 export type GearKind = 'container' | 'main_canopy' | 'reserve_canopy' | 'aad' | 'altimeter' | 'helmet' | 'audible' | 'jumpsuit' | 'goggles' | 'other'
 
@@ -43,8 +40,6 @@ export type ProgressionProfile = {
 export type PreviewOnlyData = {
   isSample: boolean
   profile: ProgressionProfile
-  allTags: TagView[]
-  tagsByJumpId: ReadonlyMap<string, TagView[]>
   gear: GearItem[]
   partnersByJumpId: ReadonlyMap<string, string[]>
   weatherByJumpId: ReadonlyMap<string, WeatherSnapshot>
@@ -55,8 +50,6 @@ export type PreviewOnlyData = {
 export const emptyPreviewOnlyData: PreviewOnlyData = {
   isSample: false,
   profile: { licence: null, grades: [], signOffsDone: {} },
-  allTags: [],
-  tagsByJumpId: new Map(),
   gear: [],
   partnersByJumpId: new Map(),
   weatherByJumpId: new Map(),
@@ -84,8 +77,12 @@ const aircraftByDropZone: Record<string, string> = {
 }
 
 // ─── tags ────────────────────────────────────────────────────────────────────
+// demo tags start life as specs & become real Tag rows in buildDemoLogbook, so the in-memory
+// tag repository serves them exactly like the Drizzle one would
 
-function tag(name: string, category: TagCategory, canonicalKey: string): TagView {
+type DemoTagSpec = { name: string; category: TagCategory; canonicalKey: string }
+
+function tag(name: string, category: TagCategory, canonicalKey: string): DemoTagSpec {
   return { name, category, canonicalKey }
 }
 
@@ -182,10 +179,10 @@ function mostRecentSaturday(today: string): string {
   return addDays(today, -daysSinceSaturday)
 }
 
-type GeneratedJump = { jump: Jump; tags: TagView[]; partners: string[]; weather: WeatherSnapshot }
+type GeneratedJump = { jump: Jump; tags: DemoTagSpec[]; partners: string[]; weather: WeatherSnapshot }
 
-function tagsFor(kind: JumpKind, affLevel: number, dropZoneId: string): TagView[] {
-  const kindTags: Record<JumpKind, TagView[]> = {
+function tagsFor(kind: JumpKind, affLevel: number, dropZoneId: string): DemoTagSpec[] {
+  const kindTags: Record<JumpKind, DemoTagSpec[]> = {
     aff: [tags.aff(affLevel), tags.student],
     consol: [tags.consol, tags.solo, tags.student],
     solo: [tags.solo],
@@ -302,19 +299,27 @@ function demoImportDrafts(lastJump: Jump): JumpDraft[] {
 }
 
 /** Builds the whole sample logbook relative to `today`. */
-export function buildDemoLogbook(today: string): { jumps: Jump[]; dropZones: DropZone[]; previewOnly: PreviewOnlyData } {
+export function buildDemoLogbook(today: string): {
+  jumps: Jump[]
+  dropZones: DropZone[]
+  tags: Tag[]
+  jumpTags: Array<{ jumpId: string; tagId: string }>
+  previewOnly: PreviewOnlyData
+} {
   const generated = generateDemoJumps(today)
   const jumps = generated.map((entry) => entry.jump)
   const lastJump = jumps[jumps.length - 1]
+  const demoTagId = (spec: DemoTagSpec) => `demo-tag-${spec.canonicalKey}`
+  const uniqueTagSpecs = [...new Map(generated.flatMap((entry) => entry.tags).map((spec) => [spec.canonicalKey, spec])).values()]
 
   return {
     jumps,
     dropZones: demoDropZones,
+    tags: uniqueTagSpecs.map((spec) => ({ id: demoTagId(spec), userId: demoSettings.userId, name: spec.name, category: spec.category, canonicalKey: spec.canonicalKey, createdAt })),
+    jumpTags: generated.flatMap((entry) => entry.tags.map((spec) => ({ jumpId: entry.jump.id, tagId: demoTagId(spec) }))),
     previewOnly: {
       isSample: true,
       profile: { licence: 'A', grades: ['FS1', 'CT1'], signOffsDone: { JM1: [2] } },
-      allTags: [...new Map(generated.flatMap((entry) => entry.tags).map((tagView) => [tagView.name, tagView])).values()],
-      tagsByJumpId: new Map(generated.map((entry) => [entry.jump.id, entry.tags])),
       gear: demoGear(jumps),
       partnersByJumpId: new Map(generated.filter((entry) => entry.partners.length > 0).map((entry) => [entry.jump.id, entry.partners])),
       weatherByJumpId: new Map(generated.map((entry) => [entry.jump.id, entry.weather])),

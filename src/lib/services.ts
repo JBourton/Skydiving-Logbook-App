@@ -1,16 +1,20 @@
 import { createDatabaseClient } from '~/adapters/db/client'
 import { DrizzleDropZoneRepository } from '~/adapters/db/drizzle-drop-zone-repository'
 import { DrizzleJumpRepository } from '~/adapters/db/drizzle-jump-repository'
+import { DrizzleTagRepository } from '~/adapters/db/drizzle-tag-repository'
 import { InMemoryDropZoneRepository } from '~/adapters/memory/drop-zone-repository'
 import { InMemoryJumpRepository } from '~/adapters/memory/jump-repository'
+import { InMemoryTagRepository } from '~/adapters/memory/tag-repository'
 import { buildDemoLogbook, emptyPreviewOnlyData, type PreviewOnlyData } from '~/lib/demo-data'
 import { todayIsoDate } from '~/lib/format'
 import type { DropZoneRepository } from '~/ports/drop-zone-repository'
 import type { JumpRepository } from '~/ports/jump-repository'
+import type { TagRepository } from '~/ports/tag-repository'
 
 export type Services = {
   jumpRepository: JumpRepository
   dropZoneRepository: DropZoneRepository
+  tagRepository: TagRepository
 }
 
 type DemoState = { services: Services; previewOnly: PreviewOnlyData }
@@ -26,10 +30,12 @@ function getDemoState(): DemoState {
   const globalWithDemo = globalThis as typeof globalThis & { skydiveLogDemoState?: DemoState }
   if (!globalWithDemo.skydiveLogDemoState) {
     const demoLogbook = buildDemoLogbook(todayIsoDate())
+    const jumpRepository = new InMemoryJumpRepository(demoLogbook.jumps)
     globalWithDemo.skydiveLogDemoState = {
       services: {
-        jumpRepository: new InMemoryJumpRepository(demoLogbook.jumps),
+        jumpRepository,
         dropZoneRepository: new InMemoryDropZoneRepository(demoLogbook.dropZones),
+        tagRepository: new InMemoryTagRepository(jumpRepository, demoLogbook.tags, demoLogbook.jumpTags),
       },
       previewOnly: demoLogbook.previewOnly,
     }
@@ -51,11 +57,12 @@ export function getServices(): Services {
   return {
     jumpRepository: new DrizzleJumpRepository(db),
     dropZoneRepository: new DrizzleDropZoneRepository(db),
+    tagRepository: new DrizzleTagRepository(db),
   }
 }
 
 /**
- * Data for features whose ports aren't built yet (tags, gear, partners, weather, OCR drafts).
+ * Data for features whose ports aren't built yet (gear, partners, weather, OCR drafts).
  * Demo mode gets sample data so every screen can be designed & reviewed; real mode gets empty
  * values & the screens show their empty states. Each field goes once its port exists.
  */
