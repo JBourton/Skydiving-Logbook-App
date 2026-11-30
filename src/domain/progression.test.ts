@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { gradeSignOffs, gradeTargets, isGradeCode, isLicenceCode, isSignOffItemKey, licenceRoute, nextLicence, outstandingRequirements, type ProgressionSnapshot } from './progression'
+import { gradeSignOffs, gradeTargets, isGradeCode, isLicenceCode, isSignOffItemKey, licenceRoute, nextLicence, outstandingRequirements, prerequisiteWarnings, type ProgressionSnapshot } from './progression'
 
 const aLicenceJumper: ProgressionSnapshot = {
   licence: 'A',
@@ -62,6 +62,30 @@ describe('sign-off checklists', () => {
 
   it('has no checklist for the grades the Operations Manual leaves to the instructor', () => {
     expect(isSignOffItemKey('FS1', 'fs1-anything')).toBe(false)
+  })
+})
+
+describe('prerequisite warnings', () => {
+  it('warns about what the logbook can see is missing before a B licence', () => {
+    expect(prerequisiteWarnings('B', aLicenceJumper).map((requirement) => requirement.label)).toEqual(['JM1'])
+  })
+
+  it('says nothing when everything it can check is already there', () => {
+    expect(prerequisiteWarnings('B', { ...aLicenceJumper, grades: ['FS1', 'CT1', 'JM1'] })).toEqual([])
+  })
+
+  it('stays quiet about requirements it cannot judge, like the written exams for an A licence', () => {
+    expect(prerequisiteWarnings('A', { ...aLicenceJumper, licence: null, grades: [] })).toEqual([])
+  })
+
+  it('warns when a grade is recorded before the grade it builds on', () => {
+    expect(prerequisiteWarnings('FF1', { ...aLicenceJumper, grades: [] }).map((requirement) => requirement.label)).toEqual(['FS1'])
+  })
+
+  it('warns about jump counts without pretending to stop the award', () => {
+    const warnings = prerequisiteWarnings('C', { ...aLicenceJumper, licence: 'B' })
+    expect(warnings.map((requirement) => requirement.label)).toContain('200 jumps')
+    expect(warnings.find((requirement) => requirement.target === 200)).toMatchObject({ current: 63, target: 200 })
   })
 })
 

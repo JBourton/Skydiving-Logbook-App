@@ -211,3 +211,14 @@ export function gradeTargets(snapshot: ProgressionSnapshot): ProgressionTarget[]
 export function outstandingRequirements(target: ProgressionTarget): Requirement[] {
   return target.requirements.filter((requirement) => requirement.met !== true)
 }
+
+/**
+ * What the logbook can already see is missing for a licence or grade about to be recorded.
+ * These only ever warn & never block (ADR 0003). The instructor who signed the card is the
+ * authority, & a half-digitised logbook is often behind them, so the app says what looks odd &
+ * records it anyway. Requirements it can't judge for itself stay quiet instead of crying wolf.
+ */
+export function prerequisiteWarnings(code: LicenceCode | GradeCode, snapshot: ProgressionSnapshot): Requirement[] {
+  const target = [...licenceRoute(snapshot), ...gradeTargets(snapshot)].find((candidate) => candidate.code === code)
+  return (target?.requirements ?? []).filter((requirement) => requirement.met === false)
+}
