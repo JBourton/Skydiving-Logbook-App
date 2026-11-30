@@ -49,6 +49,11 @@ export const photoKind = pgEnum('photo_kind', [
   'other',
 ])
 
+export const qualificationKind = pgEnum('qualification_kind', [
+  'licence',
+  'grade',
+])
+
 // ─── users ─────────────────────────────────────────────────────────────────
 
 export const users = pgTable('users', {
@@ -220,12 +225,55 @@ export const jumpPhotos = pgTable('jump_photos', {
     .notNull().defaultNow(),
 })
 
+// ─── qualifications (licences & grades held; ADR 0003) ─────────────────────
+
+export const qualifications = pgTable('qualifications', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  kind: qualificationKind('kind').notNull(),
+  code: text('code').notNull(),                    // 'A' to 'D' or a grade like 'JM1', checked by the domain
+  awardedOn: date('awarded_on').notNull(),         // the sign-off jump's date when the real one's lost
+  awardedBy: text('awarded_by'),
+  jumpId: uuid('jump_id')
+    .references(() => jumps.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true })
+    .notNull().defaultNow(),
+}, (table) => ({
+  uniquePerUser: unique('qualifications_user_kind_code_unique')
+    .on(table.userId, table.kind, table.code),
+}))
+
+// ─── sign_offs (checklist items signed towards a grade; ADR 0003) ──────────
+
+export const signOffs = pgTable('sign_offs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  // not a foreign key on purpose: items get signed before the grade is held
+  qualificationCode: text('qualification_code').notNull(),
+  itemKey: text('item_key').notNull(),             // a key from gradeSignOffs, never renamed once used
+  signedOn: date('signed_on').notNull(),
+  signedBy: text('signed_by'),
+  jumpId: uuid('jump_id')
+    .references(() => jumps.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true })
+    .notNull().defaultNow(),
+}, (table) => ({
+  uniquePerUser: unique('sign_offs_user_item_unique')
+    .on(table.userId, table.qualificationCode, table.itemKey),
+}))
+
 // ─── relations ─────────────────────────────────────────────────────────────
 
 export const usersRelations = relations(users, ({ many }) => ({
   jumps: many(jumps),
   equipment: many(equipment),
   tags: many(tags),
+  qualifications: many(qualifications),
+  signOffs: many(signOffs),
 }))
 
 export const dropZonesRelations = relations(dropZones, ({ many }) => ({
@@ -292,5 +340,23 @@ export const jumpPhotosRelations = relations(jumpPhotos, ({ one }) => ({
   }),
   user: one(users, {
     fields: [jumpPhotos.userId], references: [users.id],
+  }),
+}))
+
+export const qualificationsRelations = relations(qualifications, ({ one }) => ({
+  user: one(users, {
+    fields: [qualifications.userId], references: [users.id],
+  }),
+  jump: one(jumps, {
+    fields: [qualifications.jumpId], references: [jumps.id],
+  }),
+}))
+
+export const signOffsRelations = relations(signOffs, ({ one }) => ({
+  user: one(users, {
+    fields: [signOffs.userId], references: [users.id],
+  }),
+  jump: one(jumps, {
+    fields: [signOffs.jumpId], references: [jumps.id],
   }),
 }))
