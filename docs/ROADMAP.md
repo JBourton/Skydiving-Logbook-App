@@ -4,9 +4,7 @@ This is the running list of what's left to build, gathered from the frontend rev
 
 ## Database & ports
 
-- [ ] Finish ADR 0003 (accepted, domain & migration 0002 built): a `ProgressionRepository` with both adapters & contract tests, then the Settings form for licence & grades (filling the award date from the sign-off jump when 1 is linked) & tick boxes on the Progress sign-off checklists
 - [ ] Run `pnpm db:migrate` on Neon to apply migrations 0001 & 0002 before using real data. Both only add tables & columns, so existing rows are safe
-- [ ] Show a prompt to record your licence on Today, so no licence on record reads as "not told us yet" instead of a red lapsed-currency warning
 - [ ] Add a `logbook_pages` table for uploaded pages & make `jumps.ocr_source_id` a real foreign key
 - [ ] Add jump partners to the jump repository (the table already exists)
 - [ ] Save reviewed scans with 1 multi-row `INSERT` (a `createMany` method), so a review saves all or nothing
@@ -62,6 +60,7 @@ This is the running list of what's left to build, gathered from the frontend rev
 
 ## Recently done
 
+- [x] Licences, grades & sign-offs work end to end (ADR 0003 built): a `ProgressionRepository` with both adapters & shared contract tests, a record & remove form in Settings that borrows the jump's date when the real one is lost, tick boxes on the Progress sign-off checklists, & a gentle prompt on Today when no licence is recorded
 - [x] Migration 0002 adds `qualifications` & `sign_offs`, with PGlite tests checking what Postgres enforces by itself: a date on every award, 1 row per award & per sign-off item, & what happens when a user or jump is deleted
 - [x] ADR 0003's last open question settled: an award whose date is lost borrows the date of the jump it was signed on
 - [x] ADR 0003 accepted: licences, grades & sign-offs stored as dated rows in 2 new tables, with no `student` row, prerequisites that warn instead of blocking & sign-offs stored under stable keys

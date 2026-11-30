@@ -92,7 +92,7 @@ To use a real database, remove `DATA_SOURCE` from `.env.local`, then add `DATABA
 | Logging, editing & archiving jumps | Built | Sticky defaults, 1-tap heights, live safety warnings |
 | Logbook, search & filters | Built | Paper-logbook columns on wide screens |
 | Today, stats & year in review | Built | Currency, rolling totals, heatmap & personal bests |
-| Licence progression & currency | Built | Licence & grades come from sample data until they can be stored |
+| Licence progression & currency | Built | Licences, grades & sign-offs are recorded in Settings & on Progress |
 | JSON backup | Built | `/api/export` |
 | Tags & per-discipline currency | Built | Tick tags as you log, start from a starter set, retire old ones & manage them in Settings |
 | Gear & per-item history | Built | Track what you own, tick it as you log & see every jump each piece has been on |
@@ -111,13 +111,13 @@ The app follows a ports-and-adapters architecture, so every external service sit
 
 <p align="center"><img src="docs/architecture_diagrams/skydive_log_system_architecture.svg" alt="System architecture diagram" width="85%"></p>
 
-The diagram follows a request from the browser to the data. The Next.js 16 app reaches the database only through the repository layer, which `lib/services.ts` wires together. Green boxes exist today & dashed grey boxes are planned, so at the moment Neon Postgres is the only external service in use, & 6 of its 11 tables (jumps, drop zones, tags, gear & the links from jumps to both) are wired up. The 2 newest, for licences, grades & sign-offs, are waiting on their port. Sign-in, OCR & photo storage will each arrive as an adapter behind its own port, which keeps every page unaware of the provider behind it.
+The diagram follows a request from the browser to the data. The Next.js 16 app reaches the database only through the repository layer, which `lib/services.ts` wires together. Green boxes exist today & dashed grey boxes are planned, so at the moment Neon Postgres is the only external service in use, & 8 of its 11 tables (jumps, drop zones, tags, gear, the links from jumps to both, & the licences, grades & sign-offs behind Progress) are wired up. Sign-in, OCR & photo storage will each arrive as an adapter behind its own port, which keeps every page unaware of the provider behind it.
 
 ### Ports & adapters
 
 <p align="center"><img src="docs/architecture_diagrams/skydive_log_ports_and_adapters.svg" alt="Ports and adapters diagram" width="85%"></p>
 
-This diagram zooms in on the code itself. On the left, imports only ever point downwards, so the pure domain rules at the bottom never depend on Next.js, the database or a provider. On the right, the adapters implement the port interfaces & the same contract tests run against both, with the Drizzle adapter tested on PGlite (Postgres compiled to run in-process) & the in-memory adapter doubling as the engine behind demo mode. The grey box is the next phase, which adds ports for progression, OCR & storage.
+This diagram zooms in on the code itself. On the left, imports only ever point downwards, so the pure domain rules at the bottom never depend on Next.js, the database or a provider. On the right, the adapters implement the port interfaces & the same contract tests run against both, with the Drizzle adapter tested on PGlite (Postgres compiled to run in-process) & the in-memory adapter doubling as the engine behind demo mode. The grey box is the next phase, which adds ports for OCR & storage.
 
 ### Stack
 
@@ -166,7 +166,7 @@ docs/               # architecture, ADRs, diagrams, roadmap & screenshots
 | `pnpm db:generate` | Generates a migration from schema changes |
 | `pnpm db:migrate` | Applies pending migrations |
 
-`pnpm test` runs 128 tests covering the British Skydiving rules, the logbook statistics & the repository contracts, which run against both adapters. Every tag rule, from the starter set to which tags carry over to the next jump & which old ones to suggest retiring, lives in `src/domain/tag-rules.ts`. Design tokens live in `src/app/globals.css`, & Tailwind's default palette & type scale are cleared so only the tokens can be used. If you're an AI coding assistant, read [AGENTS.md](AGENTS.md) 1st.
+`pnpm test` runs 149 tests covering the British Skydiving rules, the logbook statistics & the repository contracts, which run against both adapters. Every tag rule, from the starter set to which tags carry over to the next jump & which old ones to suggest retiring, lives in `src/domain/tag-rules.ts`. Design tokens live in `src/app/globals.css`, & Tailwind's default palette & type scale are cleared so only the tokens can be used. If you're an AI coding assistant, read [AGENTS.md](AGENTS.md) 1st.
 
 ## Licence
 
