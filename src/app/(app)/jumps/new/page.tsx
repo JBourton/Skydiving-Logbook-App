@@ -34,7 +34,7 @@ export default async function NewJumpPage() {
 
   return (
     <>
-      <PageHeader title="Log a jump" lede="Only the number & date are needed. Everything else can wait until you're back on the ground for longer." />
+      <PageHeader title="Log a jump" lede="Only the number and date are needed. Everything else can wait until you're back on the ground for longer." />
       <JumpForm
         action={createJumpAction}
         initialValues={initialValues}

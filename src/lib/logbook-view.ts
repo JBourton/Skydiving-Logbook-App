@@ -162,7 +162,7 @@ export function equipmentUsage(view: LogbookView): Map<string, EquipmentUsage> {
 }
 
 /** A piece of gear as the jump form shows it: its name, with the kind as a quiet hint, or just the kind. */
-export function equipmentOption(item: EquipmentItem): { id: string; name: string; hint?: string } {
+export function equipmentOption(item: EquipmentItem): { id: string; kind: EquipmentItem['kind']; name: string; hint?: string } {
   const name = equipmentName(item)
-  return name ? { id: item.id, name, hint: equipmentKindLabels[item.kind].toLowerCase() } : { id: item.id, name: equipmentKindLabels[item.kind] }
+  return name ? { id: item.id, kind: item.kind, name, hint: equipmentKindLabels[item.kind].toLowerCase() } : { id: item.id, kind: item.kind, name: equipmentKindLabels[item.kind] }
 }

@@ -16,15 +16,15 @@ export const currencySettings: Record<LicenceLevel, readonly CurrencyStep[]> = {
     { afterMonths: 12, consequence: 'An instructor assesses what retraining you need' },
   ],
   B: [
-    { afterMonths: 6, consequence: 'Daily & emergency drills with an instructor before you manifest' },
+    { afterMonths: 6, consequence: 'Daily and emergency drills with an instructor before you manifest' },
     { afterMonths: 12, consequence: 'An instructor decides how you regain currency' },
   ],
   C: [
-    { afterMonths: 6, consequence: 'Daily & emergency drills with an instructor before you manifest' },
+    { afterMonths: 6, consequence: 'Daily and emergency drills with an instructor before you manifest' },
     { afterMonths: 12, consequence: 'An instructor decides how you regain currency' },
   ],
   D: [
-    { afterMonths: 6, consequence: 'Daily & emergency drills with an instructor before you manifest' },
+    { afterMonths: 6, consequence: 'Daily and emergency drills with an instructor before you manifest' },
     { afterMonths: 12, consequence: 'An instructor decides how you regain currency' },
   ],
 }

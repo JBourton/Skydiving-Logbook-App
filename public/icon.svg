@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="96" fill="#FCFBF8"/>
+  <rect x="24" y="24" width="464" height="464" rx="76" fill="none" stroke="#D8DEE7" stroke-width="6"/>
+  <!-- Crimson vertical ledger margin rule -->
+  <line x1="138" y1="64" x2="138" y2="448" stroke="#B4232C" stroke-width="8" stroke-linecap="round"/>
+  <!-- Horizontal notebook rules -->
+  <line x1="88" y1="168" x2="424" y2="168" stroke="#D8DEE7" stroke-width="4"/>
+  <line x1="88" y1="256" x2="424" y2="256" stroke="#D8DEE7" stroke-width="4"/>
+  <line x1="88" y1="344" x2="424" y2="344" stroke="#D8DEE7" stroke-width="4"/>
+  <!-- Fountain pen nib + jump altitude column silhouette -->
+  <rect x="176" y="128" width="44" height="192" rx="6" fill="#17191F"/>
+  <rect x="194" y="320" width="8" height="68" fill="#48505E"/>
+  <rect x="166" y="316" width="64" height="10" rx="5" fill="#B4232C"/>
+  <!-- Stylized fountain pen nib -->
+  <path d="M332 126 L388 232 L352 368 L312 368 L276 232 Z" fill="#17191F"/>
+  <line x1="332" y1="126" x2="332" y2="258" stroke="#FCFBF8" stroke-width="7" stroke-linecap="round"/>
+  <circle cx="332" cy="264" r="11" fill="#FCFBF8"/>
+</svg>

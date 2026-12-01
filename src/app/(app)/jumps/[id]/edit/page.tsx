@@ -1,3 +1,4 @@
+import { ArrowLeft } from 'lucide-react'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { updateJumpAction } from '~/app/(app)/jumps/actions'
@@ -22,8 +23,11 @@ export default async function EditJumpPage({ params }: EditJumpPageProps) {
 
   return (
     <>
-      <div className="pt-8 md:pt-12">
-        <TextLink href={`/jumps/${jump.id}`}>Jump {jump.jumpNumber}</TextLink>
+      <div className="pt-8 md:pt-10">
+        <TextLink href={`/jumps/${jump.id}`} className="inline-flex items-center gap-1.5 text-meta">
+          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+          Jump {jump.jumpNumber}
+        </TextLink>
       </div>
       <PageHeader title={`Edit jump ${jump.jumpNumber}`} lede="Handwritten logbooks have mistakes too. Changes replace what's saved." />
       <JumpForm

@@ -1,11 +1,7 @@
 import { formatNumber, pluralise } from '~/lib/format'
 
-// beta zone visuals, both plain SVG maths with no map or graph library. If either graduates out
-// of beta it can swap to a real library behind the same props.
-
 const globeSettings = {
   viewSize: 340,
-  // zoom limits: whole-globe when drop zones are continents apart, close-in when they're all in 1 country
   minimumRadius: 150,
   maximumRadius: 1400,
   labelSpacing: 34,
@@ -15,7 +11,6 @@ const toRadians = (degrees: number) => (degrees * Math.PI) / 180
 
 type GlobeView = { radius: number; centreLatitude: number; centreLongitude: number }
 
-/** Orthographic projection: returns null for points on the far side of the globe. */
 function project(latitude: number, longitude: number, globe: GlobeView): { x: number; y: number } | null {
   const phi = toRadians(latitude)
   const phiCentre = toRadians(globe.centreLatitude)
@@ -28,7 +23,6 @@ function project(latitude: number, longitude: number, globe: GlobeView): { x: nu
   }
 }
 
-// centre on the drop zones, then zoom until the furthest one sits ~40% of the way to the edge
 function fitGlobe(points: ReadonlyArray<{ latitude: number; longitude: number }>): GlobeView {
   const centreLatitude = points.reduce((total, point) => total + point.latitude, 0) / points.length
   const centreLongitude = points.reduce((total, point) => total + point.longitude, 0) / points.length
@@ -50,7 +44,6 @@ function graticulePaths(globe: GlobeView): string[] {
   for (let latitude = -85; latitude <= 85; latitude += step) {
     lines.push(Array.from({ length: 361 }, (_, index) => [latitude, -180 + index] as [number, number]))
   }
-  // I break each line wherever it slips round the back, so hidden halves never get drawn across the front
   return lines.map((line) => {
     let path = ''
     let penDown = false
@@ -74,7 +67,6 @@ export function DropZoneGlobe({ dropZones }: { dropZones: ReadonlyArray<{ name: 
     .map((dropZone) => ({ ...dropZone, point: project(dropZone.latitude, dropZone.longitude, globe) }))
     .filter((dropZone): dropZone is typeof dropZone & { point: { x: number; y: number } } => dropZone.point !== null)
     .sort((a, b) => b.jumps - a.jumps)
-  // the busiest drop zones get labels first; a label that would crowd an earlier one is left off
   const labelled: Array<{ x: number; y: number }> = []
   const labels = plotted.filter((dropZone) => {
     const crowded = labelled.some((other) => Math.hypot(other.x - dropZone.point.x, other.y - dropZone.point.y) < globeSettings.labelSpacing)
@@ -83,19 +75,24 @@ export function DropZoneGlobe({ dropZones }: { dropZones: ReadonlyArray<{ name: 
   })
 
   return (
-    <svg viewBox={`${-size / 2} ${-size / 2} ${size} ${size}`} className="mx-auto block w-full max-w-sm overflow-hidden rounded-panel" role="img" aria-label={`Globe showing ${pluralise(plotted.length, 'drop zone')}`}>
+    <svg
+      viewBox={`${-size / 2} ${-size / 2} ${size} ${size}`}
+      className="mx-auto block w-full max-w-sm overflow-hidden rounded-panel border border-line"
+      role="img"
+      aria-label={`Globe showing ${pluralise(plotted.length, 'drop zone')}`}
+    >
       <circle r={globe.radius} className="fill-haze" />
       {graticulePaths(globe).map((path, index) => (
         <path key={index} d={path} fill="none" className="stroke-line" strokeWidth={0.8} />
       ))}
-      <circle r={globe.radius} fill="none" className="stroke-ink-soft" strokeWidth={1.5} />
+      <circle r={globe.radius} fill="none" className="stroke-ink-soft" strokeWidth={1.25} />
       {plotted.map((dropZone) => (
-        <circle key={dropZone.name} cx={dropZone.point.x} cy={dropZone.point.y} r={3 + Math.sqrt(dropZone.jumps) * 1.4} className="fill-ink stroke-paper" strokeWidth={2} opacity={0.9}>
+        <circle key={dropZone.name} cx={dropZone.point.x} cy={dropZone.point.y} r={3 + Math.sqrt(dropZone.jumps) * 1.4} className="fill-margin-rule stroke-paper" strokeWidth={1.75} opacity={0.92}>
           <title>{`${dropZone.name}: ${pluralise(dropZone.jumps, 'jump')}`}</title>
         </circle>
       ))}
       {labels.map((dropZone) => (
-        <text key={`${dropZone.name}-label`} x={dropZone.point.x + 6 + Math.sqrt(dropZone.jumps) * 1.4} y={dropZone.point.y + 4} className="fill-ink text-[12px] font-bold">
+        <text key={`${dropZone.name}-label`} x={dropZone.point.x + 6 + Math.sqrt(dropZone.jumps) * 1.4} y={dropZone.point.y + 4} className="fill-ink text-[12px] font-semibold">
           {dropZone.name.replace(/^Skydive /, '')}
         </text>
       ))}
@@ -103,7 +100,6 @@ export function DropZoneGlobe({ dropZones }: { dropZones: ReadonlyArray<{ name: 
   )
 }
 
-/** You in the middle; the people you jump with most orbit closest. */
 export function PartnerOrbit({ partners }: { partners: ReadonlyArray<{ name: string; jumps: number }> }) {
   const width = 360
   const height = 300
@@ -125,7 +121,7 @@ export function PartnerOrbit({ partners }: { partners: ReadonlyArray<{ name: str
         <line key={`${partner.name}-line`} x1={0} y1={0} x2={partner.x} y2={partner.y} className="stroke-line" strokeWidth={1 + partner.jumps / 4} />
       ))}
       <circle r={22} className="fill-ink" />
-      <text textAnchor="middle" dy="0.35em" className="fill-paper text-[12px] font-bold">
+      <text textAnchor="middle" dy="0.35em" className="fill-paper text-[12px] font-semibold">
         You
       </text>
       {placed.map((partner) => {
@@ -136,10 +132,10 @@ export function PartnerOrbit({ partners }: { partners: ReadonlyArray<{ name: str
         const verticalNudge = Math.sin(partner.angle) > 0.7 ? 10 : Math.sin(partner.angle) < -0.7 ? -12 : 0
         return (
           <g key={partner.name}>
-            <circle cx={partner.x} cy={partner.y} r={partner.nodeRadius} className="fill-paper stroke-ink" strokeWidth={2.5} />
-            <text x={labelX} y={labelY + verticalNudge} textAnchor={anchor} className="fill-ink text-[12px] font-bold">
+            <circle cx={partner.x} cy={partner.y} r={partner.nodeRadius} className="fill-paper stroke-ink" strokeWidth={2} />
+            <text x={labelX} y={labelY + verticalNudge} textAnchor={anchor} className="fill-ink text-[12px] font-semibold">
               {partner.name}
-              <tspan className="fill-ink-soft font-normal">{`  ${formatNumber(partner.jumps)}`}</tspan>
+              <tspan className="fill-ink-soft font-ledger font-normal">{`  ${formatNumber(partner.jumps)}`}</tspan>
             </text>
           </g>
         )

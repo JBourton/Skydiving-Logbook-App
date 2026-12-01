@@ -1,8 +1,9 @@
+import { Camera, PenLine, Search } from 'lucide-react'
 import type { Metadata } from 'next'
 import { JumpList } from '~/components/JumpList'
 import { ButtonLink, EmptyState, PageHeader, TextLink } from '~/components/Primitives'
-import type { Jump } from '~/domain/jump'
 import { monthOf } from '~/domain/calendar-date'
+import type { Jump } from '~/domain/jump'
 import { formatMonth, pluralise } from '~/lib/format'
 import { type LogbookView, loadLogbook, minimumOpeningFtFor, totalJumpCount } from '~/lib/logbook-view'
 
@@ -20,8 +21,6 @@ function readFilters(params: Record<string, string | string[] | undefined>): Log
   return { search: read('q'), dropZoneId: read('dz'), tag: read('tag'), from: read('from'), to: read('to') }
 }
 
-// filters run here rather than in SQL for now: a lifetime logbook is a few thousand rows at most,
-// & it keeps the repository port small until there's a real reason to grow it
 function matchesFilters(jump: Jump, filters: LogbookFilters, view: LogbookView): boolean {
   if (filters.dropZoneId && jump.dropZoneId !== filters.dropZoneId) return false
   if (filters.from && jump.date < filters.from) return false
@@ -53,8 +52,12 @@ export default async function LogbookPage({ searchParams }: { searchParams: Sear
         title="Logbook"
         lede={firstJump ? `${pluralise(totalJumpCount(view.jumps), 'jump')} since ${formatMonth(monthOf(firstJump.date))}.` : undefined}
       >
-        <ButtonLink href="/jumps/new">Log jump</ButtonLink>
+        <ButtonLink href="/jumps/new">
+          <PenLine className="h-4 w-4" aria-hidden="true" />
+          Log jump
+        </ButtonLink>
         <ButtonLink href="/jumps/import" variant="quiet">
+          <Camera className="h-4 w-4" aria-hidden="true" />
           Scan pages
         </ButtonLink>
       </PageHeader>
@@ -72,7 +75,11 @@ export default async function LogbookPage({ searchParams }: { searchParams: Sear
           </EmptyState>
         ) : (
           <>
-            {isFiltered ? <p className="mb-4 text-meta text-ink-soft">{matchingJumps.length} of {pluralise(view.jumps.length, 'jump')}</p> : null}
+            {isFiltered ? (
+              <p className="mb-4 font-ledger text-meta text-ink-soft">
+                {matchingJumps.length} of {pluralise(view.jumps.length, 'jump')}
+              </p>
+            ) : null}
             <JumpList rows={view.rowsNewestFirst(matchingJumps)} highlightJumpNumber={savedJumpNumber} minimumOpeningFt={minimumOpeningFtFor(view)} />
           </>
         )}
@@ -83,18 +90,21 @@ export default async function LogbookPage({ searchParams }: { searchParams: Sear
 
 function Filters({ filters, isFiltered, view }: { filters: LogbookFilters; isFiltered: boolean; view: LogbookView }) {
   return (
-    <details open={isFiltered} className="group mt-8 rounded-panel bg-haze">
-      <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between px-5 font-bold [&::-webkit-details-marker]:hidden">
-        Search & filter
-        <span className="text-meta font-normal text-ink-soft group-open:hidden">{isFiltered ? 'Filters on' : 'By text, place, tag or date'}</span>
+    <details open={isFiltered} className="group mt-6 border-b border-line bg-haze/55">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between px-4 font-semibold text-ink [&::-webkit-details-marker]:hidden">
+        <span className="flex items-center gap-2">
+          <Search className="h-4 w-4 text-ink-soft" aria-hidden="true" />
+          Search &amp; filter
+        </span>
+        <span className="text-meta font-normal text-ink-soft group-open:hidden">{isFiltered ? 'Filters active' : 'Text, drop zone, tag or date'}</span>
       </summary>
-      <form method="get" className="grid gap-4 px-5 pb-5 sm:grid-cols-2 lg:grid-cols-6 [&_input]:bg-paper [&_select]:bg-paper">
+      <form method="get" className="grid gap-4 border-t border-line px-4 py-5 sm:grid-cols-2 lg:grid-cols-6">
         <label className="sm:col-span-2 lg:col-span-2">
-          <span className="mb-1.5 block text-meta text-ink-soft">Search</span>
+          <span className="mb-1.5 block text-meta font-semibold text-ink-soft">Search</span>
           <input type="search" name="q" defaultValue={filters.search} placeholder="Notes, aircraft, people, number" />
         </label>
         <label>
-          <span className="mb-1.5 block text-meta text-ink-soft">Drop zone</span>
+          <span className="mb-1.5 block text-meta font-semibold text-ink-soft">Drop zone</span>
           <select name="dz" defaultValue={filters.dropZoneId}>
             <option value="">Any</option>
             {view.dropZones.map((dropZone) => (
@@ -106,7 +116,7 @@ function Filters({ filters, isFiltered, view }: { filters: LogbookFilters; isFil
         </label>
         {view.tags.length > 0 ? (
           <label>
-            <span className="mb-1.5 block text-meta text-ink-soft">Tag</span>
+            <span className="mb-1.5 block text-meta font-semibold text-ink-soft">Tag</span>
             <select name="tag" defaultValue={filters.tag}>
               <option value="">Any</option>
               {view.tags.map((tag) => (
@@ -118,15 +128,15 @@ function Filters({ filters, isFiltered, view }: { filters: LogbookFilters; isFil
           </label>
         ) : null}
         <label>
-          <span className="mb-1.5 block text-meta text-ink-soft">From</span>
+          <span className="mb-1.5 block text-meta font-semibold text-ink-soft">From</span>
           <input type="date" name="from" defaultValue={filters.from} />
         </label>
         <label>
-          <span className="mb-1.5 block text-meta text-ink-soft">To</span>
+          <span className="mb-1.5 block text-meta font-semibold text-ink-soft">To</span>
           <input type="date" name="to" defaultValue={filters.to} />
         </label>
         <div className="flex items-center gap-5 sm:col-span-2 lg:col-span-6">
-          <button type="submit" className="min-h-12 rounded-control bg-ink px-6 font-bold text-paper hover:bg-ink-soft">
+          <button type="submit" className="min-h-11 rounded-control bg-ink px-5 font-semibold text-paper transition-colors hover:bg-ink-soft">
             Show jumps
           </button>
           {isFiltered ? <TextLink href="/jumps">Clear</TextLink> : null}

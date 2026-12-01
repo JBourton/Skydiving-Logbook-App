@@ -1,12 +1,14 @@
+import { AlertTriangle, ArrowLeft, ArrowRight, Pencil } from 'lucide-react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { archiveJumpAction } from '~/app/(app)/jumps/actions'
+import { GearIcon } from '~/components/GearIcon'
 import { AltitudeTape } from '~/components/JumpProfile'
 import { ButtonLink, Readout, Section, TagChips, TextLink } from '~/components/Primitives'
 import { deployAltitudeWarning } from '~/domain/deploy-altitude'
-import { missingFields } from '~/domain/jump-completeness'
 import { equipmentName } from '~/domain/equipment'
+import { missingFields } from '~/domain/jump-completeness'
 import { equipmentKindLabels, formatDuration, formatFeet, formatLongDate } from '~/lib/format'
 import { licenceForRules, loadLogbook, minimumOpeningFtFor } from '~/lib/logbook-view'
 
@@ -39,27 +41,42 @@ export default async function JumpPage({ params }: JumpPageProps) {
 
   return (
     <>
-      <div className="pt-8 md:pt-12">
-        <TextLink href="/jumps">Logbook</TextLink>
+      <div className="pt-8 md:pt-10">
+        <TextLink href="/jumps" className="inline-flex items-center gap-1.5 text-meta">
+          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+          Logbook
+        </TextLink>
       </div>
-      <header className="mt-6 flex flex-wrap items-end justify-between gap-6">
+      <header className="mt-4 flex flex-wrap items-end justify-between gap-6 border-b border-line pb-6">
         <div>
-          <h1 className="text-display">Jump {jump.jumpNumber}</h1>
-          <p className="mt-3 text-title text-ink-soft">
+          <p className="mb-1 font-ledger text-meta text-margin-rule">Entry #{jump.jumpNumber}</p>
+          <h1 className="font-serif text-heading md:text-display">Jump {jump.jumpNumber}</h1>
+          <p className="mt-2 text-title text-ink-soft">
             {formatLongDate(jump.date)}
-            {dropZone ? ` at ${dropZone.name}, ${dropZone.country}` : ''}
+            {dropZone ? ` · ${dropZone.name}, ${dropZone.country}` : ''}
           </p>
         </div>
         <ButtonLink href={`/jumps/${jump.id}/edit`} variant="quiet">
+          <Pencil className="h-4 w-4" aria-hidden="true" />
           Edit jump
         </ButtonLink>
       </header>
 
-      {deployWarning ? <p className="mt-8 max-w-[44rem] rounded-control bg-warn-soft px-5 py-4 font-bold text-warn">{deployWarning}</p> : null}
+      {deployWarning ? (
+        <p className="mt-6 flex max-w-[44rem] items-center gap-2.5 rounded-control border border-warn/35 bg-warn-soft px-4 py-3 font-semibold text-warn">
+          <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{deployWarning}</span>
+        </p>
+      ) : null}
 
-      <div className="mt-12 grid gap-x-16 gap-y-12 md:grid-cols-[13rem_minmax(0,1fr)]">
+      <div className="mt-10 grid gap-x-16 gap-y-12 md:grid-cols-[13rem_minmax(0,1fr)]">
         <div className="pl-9">
-          <AltitudeTape exitAltitudeFt={jump.exitAltitudeFt} deployAltitudeFt={jump.deployAltitudeFt} delayLabel={jump.delaySeconds === null ? null : formatDuration(jump.delaySeconds)} minimumOpeningFt={minimumOpeningFtFor(view)} />
+          <AltitudeTape
+            exitAltitudeFt={jump.exitAltitudeFt}
+            deployAltitudeFt={jump.deployAltitudeFt}
+            delayLabel={jump.delaySeconds === null ? null : formatDuration(jump.delaySeconds)}
+            minimumOpeningFt={minimumOpeningFtFor(view)}
+          />
         </div>
         <div className="max-w-[40rem]">
           <Readout
@@ -67,18 +84,21 @@ export default async function JumpPage({ params }: JumpPageProps) {
               { label: 'Aircraft', value: jump.aircraft ?? 'Not recorded' },
               { label: 'Canopy', value: jump.canopySizeFt2 === null ? 'Not recorded' : `${jump.canopySizeFt2} ft²` },
               { label: 'Delay', value: jump.delaySeconds === null ? 'Not recorded' : formatDuration(jump.delaySeconds) },
-              { label: 'Signed off by', value: jump.authoriser ?? 'Nobody yet' },
+              {
+                label: 'Signed off by',
+                value: jump.authoriser ? <span className="font-signature text-heading font-normal">{jump.authoriser}</span> : 'Nobody yet',
+              },
             ]}
           />
           {missing.length > 0 ? (
-            <p className="mt-6 text-meta font-bold text-caution">
+            <p className="mt-5 text-meta font-semibold text-caution">
               Not recorded: {missing.map((field) => missingFieldNames[field]).join(', ')}. <TextLink href={`/jumps/${jump.id}/edit`}>Fill them in</TextLink>
             </p>
           ) : null}
 
           {jump.description ? (
             <Section title="What happened">
-              <p className="text-title leading-relaxed">{jump.description}</p>
+              <p className="text-title leading-relaxed text-ink">{jump.description}</p>
             </Section>
           ) : null}
           {view.tagNamesFor(jump.id).length > 0 ? (
@@ -88,15 +108,16 @@ export default async function JumpPage({ params }: JumpPageProps) {
           ) : null}
           {partners.length > 0 ? (
             <Section title="Jumped with">
-              <p>{partners.join(', ')}</p>
+              <p className="font-semibold text-ink">{partners.join(' · ')}</p>
             </Section>
           ) : null}
           {gearUsed.length > 0 ? (
             <Section title="Gear">
-              <ul className="flex flex-wrap gap-x-6 gap-y-2">
+              <ul className="flex flex-wrap gap-x-6 gap-y-2.5">
                 {gearUsed.map((item) => (
-                  <li key={item.id}>
-                    <TextLink href={`/gear/${item.id}`}>{equipmentName(item) || equipmentKindLabels[item.kind]}</TextLink>{' '}
+                  <li key={item.id} className="inline-flex items-center gap-2">
+                    <GearIcon kind={item.kind} className="h-4 w-4 text-ink-soft" />
+                    <TextLink href={`/gear/${item.id}`}>{equipmentName(item) || equipmentKindLabels[item.kind]}</TextLink>
                     {equipmentName(item) ? <span className="text-meta text-ink-soft">{equipmentKindLabels[item.kind].toLowerCase()}</span> : null}
                   </li>
                 ))}
@@ -115,32 +136,40 @@ export default async function JumpPage({ params }: JumpPageProps) {
               />
             </Section>
           ) : null}
-          {jump.ocrSourceId ? <p className="mt-10 text-meta text-ink-soft">Read from a scanned logbook page & checked before saving.</p> : null}
+          {jump.ocrSourceId ? <p className="mt-10 font-ledger text-meta text-ink-soft">Read from a scanned logbook page and checked before saving.</p> : null}
         </div>
       </div>
 
-      <nav aria-label="Neighbouring jumps" className="mt-16 flex justify-between gap-6">
+      <nav aria-label="Neighbouring jumps" className="mt-14 flex justify-between gap-6 border-t border-line pt-6">
         {previousJump ? (
-          <Link href={`/jumps/${previousJump.id}`} className="rounded-control bg-haze px-5 py-3 font-bold hover:bg-haze-strong">
+          <Link
+            href={`/jumps/${previousJump.id}`}
+            className="inline-flex min-h-11 items-center gap-2 rounded-control border border-line bg-paper px-4 font-ledger text-meta font-semibold text-ink transition-colors hover:border-ink hover:bg-haze"
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             Jump {previousJump.jumpNumber}
           </Link>
         ) : (
           <span />
         )}
         {nextJump ? (
-          <Link href={`/jumps/${nextJump.id}`} className="rounded-control bg-haze px-5 py-3 font-bold hover:bg-haze-strong">
+          <Link
+            href={`/jumps/${nextJump.id}`}
+            className="inline-flex min-h-11 items-center gap-2 rounded-control border border-line bg-paper px-4 font-ledger text-meta font-semibold text-ink transition-colors hover:border-ink hover:bg-haze"
+          >
             Jump {nextJump.jumpNumber}
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Link>
         ) : null}
       </nav>
 
-      <details className="mt-16 max-w-[34rem]">
-        <summary className="inline-flex min-h-11 cursor-pointer items-center font-bold text-ink-soft hover:text-ink">Archive this jump</summary>
-        <form action={archiveJumpAction.bind(null, jump.id)} className="mt-3 rounded-panel bg-warn-soft p-5">
-          <p>
-            Jump {jump.jumpNumber} leaves your logbook & stats. It's kept in the database rather than deleted, & its number stays taken, but there's no restore button yet.
+      <details className="mt-12 max-w-[34rem]">
+        <summary className="inline-flex min-h-11 cursor-pointer items-center text-meta font-semibold text-ink-soft hover:text-ink">Archive this jump</summary>
+        <form action={archiveJumpAction.bind(null, jump.id)} className="mt-3 rounded-panel border border-warn/35 bg-warn-soft p-5">
+          <p className="text-ink">
+            Jump {jump.jumpNumber} leaves your logbook and stats. It&apos;s kept in the database rather than deleted, and its number stays taken, but there&apos;s no restore button yet.
           </p>
-          <button type="submit" className="mt-4 min-h-12 rounded-control bg-warn px-5 font-bold text-paper">
+          <button type="submit" className="mt-4 min-h-11 rounded-control bg-warn px-5 font-semibold text-paper">
             Archive jump {jump.jumpNumber}
           </button>
         </form>

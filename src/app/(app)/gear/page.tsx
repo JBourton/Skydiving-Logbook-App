@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { createEquipmentAction } from '~/app/(app)/gear/actions'
+import { GearIcon } from '~/components/GearIcon'
 import { EquipmentFields, GearStatus } from '~/components/GearParts'
 import { PageHeader, Section } from '~/components/Primitives'
 import { type EquipmentItem, equipmentName } from '~/domain/equipment'
@@ -21,7 +22,7 @@ export default async function GearPage({ searchParams }: { searchParams: SearchP
 
   return (
     <>
-      <PageHeader title="Gear" lede="What you own & how much it's jumped. Rented rigs aren't listed; each jump records its canopy size instead." />
+      <PageHeader title="Gear" lede="What you own and how much it's jumped. Rented rigs aren't listed; each jump records its canopy size instead." />
       <GearStatus status={status} />
 
       {inUse.length > 0 ? (
@@ -30,15 +31,15 @@ export default async function GearPage({ searchParams }: { searchParams: SearchP
         </Section>
       ) : null}
       {retired.length > 0 ? (
-        <Section title="Retired" description="Hidden from the jump form, & still on every jump they were used on.">
+        <Section title="Retired" description="Hidden from the jump form, and still on every jump they were used on.">
           <GearList items={retired} usage={usage} />
         </Section>
       ) : null}
 
-      <Section id="add" title={view.equipment.length === 0 ? 'Add your 1st piece of gear' : 'Add gear'} description="Each piece then shows every jump it's been on, & the jump form offers it when you log.">
+      <Section id="add" title={view.equipment.length === 0 ? 'Add your 1st piece of gear' : 'Add gear'} description="Each piece then shows every jump it's been on, and the jump form offers it when you log.">
         <form action={createEquipmentAction} className="max-w-[44rem]">
           <EquipmentFields />
-          <button type="submit" className="mt-6 min-h-14 rounded-control bg-ink px-6 font-bold text-paper hover:bg-ink-soft">
+          <button type="submit" className="mt-6 min-h-12 rounded-control bg-ink px-6 font-semibold text-paper transition-colors hover:bg-ink-soft">
             Add to your gear
           </button>
         </form>
@@ -49,16 +50,19 @@ export default async function GearPage({ searchParams }: { searchParams: SearchP
 
 function GearList({ items, usage }: { items: readonly EquipmentItem[]; usage: ReadonlyMap<string, EquipmentUsage> }) {
   return (
-    <ul className="flex max-w-[48rem] flex-col gap-1">
+    <ul className="max-w-[48rem] divide-y divide-line border-t border-line">
       {items.map((item) => (
         <li key={item.id}>
-          <Link href={`/gear/${item.id}`} className="grid grid-cols-[1fr_auto] items-center gap-4 rounded-control px-3 py-4 hover:bg-haze">
-            <div>
+          <Link href={`/gear/${item.id}`} className="grid grid-cols-[auto_1fr_auto] items-center gap-4 px-2 py-4 transition-colors hover:bg-haze">
+            <span className={`flex h-10 w-10 items-center justify-center rounded-control border border-line bg-haze/55 ${item.retiredAt ? 'text-ink-soft' : 'text-ink'}`}>
+              <GearIcon kind={item.kind} className="h-5 w-5" />
+            </span>
+            <div className="min-w-0">
               <p className="text-meta text-ink-soft">{equipmentKindLabels[item.kind]}</p>
-              <p className={`text-title font-bold ${item.retiredAt ? 'text-ink-soft' : ''}`}>{equipmentName(item) || equipmentKindLabels[item.kind]}</p>
+              <p className={`truncate text-title font-semibold ${item.retiredAt ? 'text-ink-soft' : 'text-ink'}`}>{equipmentName(item) || equipmentKindLabels[item.kind]}</p>
             </div>
-            <div className="text-right">
-              <p className="font-bold">{pluralise(usage.get(item.id)?.jumpCount ?? 0, 'jump')}</p>
+            <div className="text-right font-ledger">
+              <p className="font-semibold text-ink">{pluralise(usage.get(item.id)?.jumpCount ?? 0, 'jump')}</p>
               {item.purchasedOn ? <p className="text-meta text-ink-soft">since {formatDate(item.purchasedOn)}</p> : null}
             </div>
           </Link>

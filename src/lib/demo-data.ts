@@ -119,25 +119,25 @@ const sessions: Session[] = [
 ]
 
 const affNotes = [
-  'Level 1: heading awareness & practice pulls, pulled on signal',
+  'Level 1: heading awareness and practice pulls, pulled on signal',
   'Level 2: solo pull on my own altitude awareness',
   'Level 3: released, held heading on my own',
-  'Level 4: started & stopped turns',
-  'Level 5: 360s left & right',
+  'Level 4: started and stopped turns',
+  'Level 5: 360s left and right',
   'Level 6: solo exit, back loop, short track',
-  'Level 7: dive exit, alternate 360s, track & wave off',
-  'Level 8: solo exit & stable pull inside 10 s',
+  'Level 7: dive exit, alternate 360s, track and wave off',
+  'Level 8: solo exit and stable pull inside 10 s',
 ]
 
 const notesByKind: Record<Exclude<JumpKind, 'aff'>, readonly string[]> = {
-  consol: ['Back loop, 360s & wave off', 'Unstable exit, recovered quickly', 'Track turn as an avoidance drill', 'Spot check from the door, good exit', 'Short track & clean pull'],
-  solo: ['Solo, worked on fall rate', 'Back loops & turns, relaxed', 'Solo, practised levels'],
+  consol: ['Back loop, 360s and wave off', 'Unstable exit, recovered quickly', 'Track turn as an avoidance drill', 'Spot check from the door, good exit', 'Short track and clean pull'],
+  solo: ['Solo, worked on fall rate', 'Back loops and turns, relaxed', 'Solo, practised levels'],
   hopAndPop: ['Hop & pop, clean exit, flew the pattern', 'Hop & pop under low cloud'],
-  fsCoach: ['FS coach jump: fall rate & docks', 'FS coach jump: approaches & levels', 'FS coach jump: break-off & track'],
-  fs1: ['FS1 sign-off: docks, turns & a clean break-off'],
+  fsCoach: ['FS coach jump: fall rate and docks', 'FS coach jump: approaches and levels', 'FS coach jump: break-off and track'],
+  fs1: ['FS1 sign-off: docks, turns and a clean break-off'],
   twoWay: ['2-way with Dan, 4 points', '2-way, worked on docks', '2-way, slow but clean'],
-  threeWay: ['3-way, built a star & 2 points', '3-way, funnelled the exit'],
-  ct1: ['CT1: stall point & deep brakes, flat turns', 'CT1: rear-riser avoidance turns', 'CT1: pre-declared landing inside 50 m'],
+  threeWay: ['3-way, built a star and 2 points', '3-way, funnelled the exit'],
+  ct1: ['CT1: stall point and deep brakes, flat turns', 'CT1: rear-riser avoidance turns', 'CT1: pre-declared landing inside 50 m'],
   fun: ['Tracked along the coast', 'Sunset load', 'Big formation load, held my slot'],
 }
 

@@ -18,9 +18,14 @@ function factsForYear(view: LogbookView, year: string) {
 
   return [
     { figure: formatNumber(jumps.length), words: jumps.length === 1 ? 'jump this year.' : 'jumps this year.' },
-    { figure: formatDuration(totalFreefallSeconds(jumps)), words: 'in freefall, between the door & the canopy.' },
+    { figure: formatDuration(totalFreefallSeconds(jumps)), words: 'in freefall, between the door and the canopy.' },
     { figure: formatFeet(freefallDistanceFt(jumps)), words: 'fallen before deploying.' },
-    favouriteDropZone ? { figure: formatNumber(favouriteDropZone[1]), words: `jumps at ${view.dropZoneName(favouriteDropZone[0]) ?? 'your favourite drop zone'}, your most visited of ${pluralise(tally(jumps, (jump) => jump.dropZoneId).size, 'drop zone')}.` } : null,
+    favouriteDropZone
+      ? {
+          figure: formatNumber(favouriteDropZone[1]),
+          words: `jumps at ${view.dropZoneName(favouriteDropZone[0]) ?? 'your favourite drop zone'}, your most visited of ${pluralise(tally(jumps, (jump) => jump.dropZoneId).size, 'drop zone')}.`,
+        }
+      : null,
     bests.mostJumpsInOneDay ? { figure: formatNumber(bests.mostJumpsInOneDay.count), words: `jumps on ${formatDate(bests.mostJumpsInOneDay.date)}, your busiest day.` } : null,
     firstJump ? { figure: `#${firstJump.jumpNumber}`, words: `was your 1st jump of the year, on ${formatDate(firstJump.date)}.` } : null,
     progressionTags.length > 0 ? { figure: formatNumber(progressionTags.length), words: `${progressionTags.length === 1 ? 'step' : 'steps'} up the progression ladder: ${progressionTags.join(', ')}.` } : null,
@@ -45,17 +50,17 @@ export default async function WrappedPage({ searchParams }: { searchParams: Sear
 
   return (
     <>
-      <header className="pt-8 md:pt-14">
-        <p className="text-meta text-ink-soft">Year in review</p>
-        <h1 className="mt-2 text-figure md:text-[7rem] md:leading-none">{year}</h1>
+      <header className="border-b border-line pt-8 pb-6 md:pt-12">
+        <p className="font-ledger text-meta text-margin-rule">Year in review</p>
+        <h1 className="mt-2 font-serif text-figure md:text-[6.5rem] md:leading-none">{year}</h1>
         {years.length > 1 ? (
-          <nav aria-label="Other years" className="mt-6 flex gap-2">
+          <nav aria-label="Other years" className="mt-6 flex flex-wrap gap-6">
             {years.map((candidate) => (
               <Link
                 key={candidate}
                 href={`/wrapped?year=${candidate}`}
                 aria-current={candidate === year ? 'page' : undefined}
-                className="min-h-11 rounded-full bg-haze px-4 py-2 font-bold text-ink-soft aria-[current=page]:bg-ink aria-[current=page]:text-paper"
+                className="inline-flex min-h-11 items-center border-b-2 border-transparent font-ledger text-body font-semibold text-ink-soft transition-colors hover:text-ink aria-[current=page]:border-margin-rule aria-[current=page]:text-ink"
               >
                 {candidate}
               </Link>
@@ -63,11 +68,11 @@ export default async function WrappedPage({ searchParams }: { searchParams: Sear
           </nav>
         ) : null}
       </header>
-      <ol className="mt-12">
+      <ol className="divide-y divide-line">
         {factsForYear(view, year).map((fact) => (
-          <li key={fact.words} className="grid gap-x-10 gap-y-2 border-t-2 border-ink py-10 md:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] md:items-baseline">
-            <span className="text-figure font-bold">{fact.figure}</span>
-            <span className="max-w-[30rem] text-heading">{fact.words}</span>
+          <li key={fact.words} className="grid gap-x-10 gap-y-2 py-9 md:grid-cols-[minmax(0,20rem)_minmax(0,1fr)] md:items-baseline">
+            <span className="font-ledger text-figure font-semibold text-ink">{fact.figure}</span>
+            <span className="max-w-[32rem] font-serif text-heading font-normal text-ink">{fact.words}</span>
           </li>
         ))}
       </ol>

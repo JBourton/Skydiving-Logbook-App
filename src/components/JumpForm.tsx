@@ -1,8 +1,11 @@
 'use client'
 
+import { AlertTriangle, Check } from 'lucide-react'
 import Link from 'next/link'
 import { useActionState, useState, type ReactNode } from 'react'
+import { GearIcon } from '~/components/GearIcon'
 import { deployAltitudeWarning, minimumOpeningHeightFt } from '~/domain/deploy-altitude'
+import type { EquipmentKind } from '~/domain/equipment'
 import { missingFields, type MissingJumpField } from '~/domain/jump-completeness'
 import { estimateFreefallSeconds } from '~/domain/logbook-insights'
 import type { LicenceLevel } from '~/domain/progression'
@@ -11,7 +14,6 @@ import { tagCategoryLabels } from '~/lib/format'
 import { emptyJumpFormState, type JumpFormField, type JumpFormState, type JumpFormValues } from '~/lib/form-state'
 
 const formSettings = {
-  // the heights most UK loads go to, so the common case is 1 tap rather than 5 keystrokes
   quickExitAltitudesFt: [5000, 10000, 13000, 15000],
 }
 
@@ -28,14 +30,10 @@ type JumpFormProps = {
   dropZones: ReadonlyArray<{ id: string; name: string; country: string }>
   aircraftSuggestions: readonly string[]
   prefilledFromJumpNumber: number | null
-  /** which opening-height minimum the deploy warning uses; A until the licence is stored */
   licence?: LicenceLevel
-  /** every tag the user has, for the picker */
   tags: readonly TagOption[]
-  /** ticked when the form opens: carried over for a new jump, or the jump's own tags when editing */
   initialTagIds: readonly string[]
   carriedOverTagNames?: readonly string[]
-  /** the user's active gear, plus anything retired that's already on the jump being edited */
   equipment: readonly EquipmentOption[]
   initialEquipmentIds: readonly string[]
   carriedOverEquipmentNames?: readonly string[]
@@ -43,16 +41,28 @@ type JumpFormProps = {
 
 export type TagOption = Pick<Tag, 'id' | 'name' | 'category'>
 
-export type EquipmentOption = { id: string; name: string; hint?: string }
+export type EquipmentOption = { id: string; kind?: EquipmentKind; name: string; hint?: string }
 
 function toNumberOrNull(value: string): number | null {
   return value.trim() === '' || Number.isNaN(Number(value)) ? null : Number(value)
 }
 
-export function JumpForm({ action, initialValues, dropZones, aircraftSuggestions, prefilledFromJumpNumber, licence = 'A', tags, initialTagIds, carriedOverTagNames = [], equipment, initialEquipmentIds, carriedOverEquipmentNames = [] }: JumpFormProps) {
+export function JumpForm({
+  action,
+  initialValues,
+  dropZones,
+  aircraftSuggestions,
+  prefilledFromJumpNumber,
+  licence = 'A',
+  tags,
+  initialTagIds,
+  carriedOverTagNames = [],
+  equipment,
+  initialEquipmentIds,
+  carriedOverEquipmentNames = [],
+}: JumpFormProps) {
   const [state, formAction, isSaving] = useActionState(action, emptyJumpFormState)
   const [values, setValues] = useState(initialValues)
-  // controlled like every other field, because React resets uncontrolled inputs after each submit
   const [selectedTagIds, setSelectedTagIds] = useState(() => new Set(initialTagIds))
   const [selectedEquipmentIds, setSelectedEquipmentIds] = useState(() => new Set(initialEquipmentIds))
   const toggleTag = (tagId: string) => setSelectedTagIds((current) => toggled(current, tagId))
@@ -81,12 +91,15 @@ export function JumpForm({ action, initialValues, dropZones, aircraftSuggestions
   return (
     <form action={formAction} className="mt-8 max-w-[46rem]" noValidate>
       {prefilledFromJumpNumber !== null ? (
-        <p className="mb-6 text-meta text-ink-soft">Drop zone, aircraft, heights & canopy are carried over from jump {prefilledFromJumpNumber}.</p>
+        <p className="mb-6 border-b border-line pb-4 text-meta text-ink-soft">
+          Drop zone, aircraft, heights and canopy are carried over from <span className="font-ledger font-semibold text-ink">jump {prefilledFromJumpNumber}</span>.
+        </p>
       ) : null}
 
       {state.formError ? (
-        <p role="alert" className="mb-6 rounded-control bg-warn-soft px-4 py-3 font-bold text-warn">
-          {state.formError}
+        <p role="alert" className="mb-6 flex items-center gap-2.5 rounded-control border border-warn/35 bg-warn-soft px-4 py-3 font-semibold text-warn">
+          <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{state.formError}</span>
         </p>
       ) : null}
 
@@ -110,7 +123,7 @@ export function JumpForm({ action, initialValues, dropZones, aircraftSuggestions
         </Field>
 
         <Field label="Exit altitude (ft)" field="exitAltitudeFt" error={state.fieldErrors.exitAltitudeFt} wide>
-          <div className="flex flex-col gap-3 sm:flex-row">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
             <input {...fieldProps('exitAltitudeFt')} type="number" inputMode="numeric" step={500} className="sm:max-w-48" />
             <div className="flex flex-wrap gap-2" role="group" aria-label="Common exit altitudes">
               {formSettings.quickExitAltitudesFt.map((altitudeFt) => (
@@ -119,7 +132,7 @@ export function JumpForm({ action, initialValues, dropZones, aircraftSuggestions
                   type="button"
                   onClick={() => setField('exitAltitudeFt', String(altitudeFt))}
                   aria-pressed={exitFt === altitudeFt}
-                  className="min-h-12 rounded-full bg-haze px-4 font-bold text-ink-soft hover:bg-haze-strong aria-pressed:bg-ink aria-pressed:text-paper"
+                  className="min-h-11 whitespace-nowrap rounded-control border border-line bg-paper px-3.5 font-ledger text-meta font-semibold text-ink-soft transition-colors duration-150 hover:border-ink hover:text-ink aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-paper"
                 >
                   {altitudeFt / 1000}k
                 </button>
@@ -130,12 +143,18 @@ export function JumpForm({ action, initialValues, dropZones, aircraftSuggestions
 
         <Field label="Deploy altitude (ft)" field="deployAltitudeFt" error={state.fieldErrors.deployAltitudeFt}>
           <input {...fieldProps('deployAltitudeFt')} type="number" inputMode="numeric" step={500} />
-          <p className="mt-2 text-meta text-ink-soft">Where you pulled. The canopy has to be fully open by {minimumOpeningHeightFt[licence].toLocaleString('en-GB')} ft.</p>
+          <p className="mt-2 text-meta text-ink-soft">
+            Where you pulled. Canopy must be open by <span className="font-ledger">{minimumOpeningHeightFt[licence].toLocaleString('en-GB')} ft</span>.
+          </p>
         </Field>
         <Field label="Delay (seconds)" field="delaySeconds" error={state.fieldErrors.delaySeconds}>
           <input {...fieldProps('delaySeconds')} type="number" inputMode="numeric" />
           {estimatedDelay !== null && values.delaySeconds === '' ? (
-            <button type="button" onClick={() => setField('delaySeconds', String(estimatedDelay))} className="mt-2 text-meta font-bold text-ink-soft underline decoration-2 underline-offset-4">
+            <button
+              type="button"
+              onClick={() => setField('delaySeconds', String(estimatedDelay))}
+              className="mt-2 text-meta font-semibold text-ink-soft underline decoration-line underline-offset-4 hover:text-ink hover:decoration-ink"
+            >
               Use about {estimatedDelay} s for these heights
             </button>
           ) : null}
@@ -153,7 +172,7 @@ export function JumpForm({ action, initialValues, dropZones, aircraftSuggestions
           <input {...fieldProps('canopySizeFt2')} type="number" inputMode="numeric" />
         </Field>
 
-        <ChipPicker
+        <OptionPicker
           legend="Tags"
           name="tagIds"
           groups={tagCategories.map((category) => ({ label: tagCategoryLabels[category], options: tags.filter((tag) => tag.category === category) }))}
@@ -163,14 +182,14 @@ export function JumpForm({ action, initialValues, dropZones, aircraftSuggestions
           emptyHint={
             <>
               No tags yet. Add the starter set in{' '}
-              <Link href="/settings#tags" className="font-bold text-ink underline decoration-2 underline-offset-4">
+              <Link href="/settings#tags" className="font-semibold text-ink underline decoration-line underline-offset-4 hover:decoration-ink">
                 Settings
               </Link>
               , then come back.
             </>
           }
         />
-        <ChipPicker
+        <OptionPicker
           legend="Gear"
           name="equipmentIds"
           groups={[{ label: null, options: equipment }]}
@@ -180,7 +199,7 @@ export function JumpForm({ action, initialValues, dropZones, aircraftSuggestions
           emptyHint={
             <>
               No gear yet. Add what you own on the{' '}
-              <Link href="/gear#add" className="font-bold text-ink underline decoration-2 underline-offset-4">
+              <Link href="/gear#add" className="font-semibold text-ink underline decoration-line underline-offset-4 hover:decoration-ink">
                 Gear
               </Link>{' '}
               page.
@@ -192,15 +211,20 @@ export function JumpForm({ action, initialValues, dropZones, aircraftSuggestions
           <textarea {...fieldProps('description')} rows={4} placeholder="Dive plan, what went well, what to work on" />
         </Field>
         <Field label="Signed off by" field="authoriser" error={state.fieldErrors.authoriser} wide>
-          <input {...fieldProps('authoriser')} type="text" autoComplete="off" placeholder="Instructor or witness" />
+          <input {...fieldProps('authoriser')} type="text" autoComplete="off" placeholder="Instructor or witness" className="font-signature" />
         </Field>
       </div>
 
       <div className="mt-8 flex flex-col gap-3" aria-live="polite">
-        {deployWarning ? <p className="rounded-control bg-warn-soft px-4 py-3 font-bold text-warn">{deployWarning}</p> : null}
+        {deployWarning ? (
+          <p className="flex items-center gap-2.5 rounded-control border border-warn/35 bg-warn-soft px-4 py-3 font-semibold text-warn">
+            <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{deployWarning}</span>
+          </p>
+        ) : null}
         {stillMissing.length > 0 ? (
           <p className="text-meta text-ink-soft">
-            Not filled in yet: {stillMissing.map((field) => missingFieldNames[field]).join(', ')}. You can save now & add them later.
+            Not filled in yet: {stillMissing.map((field) => missingFieldNames[field]).join(', ')}. You can save now and add them later.
           </p>
         ) : null}
       </div>
@@ -208,7 +232,7 @@ export function JumpForm({ action, initialValues, dropZones, aircraftSuggestions
       <button
         type="submit"
         disabled={isSaving}
-        className="mt-6 min-h-16 w-full rounded-control bg-ink px-6 text-title font-bold text-paper hover:bg-ink-soft disabled:opacity-60 sm:w-auto sm:min-w-72"
+        className="mt-6 inline-flex min-h-14 w-full items-center justify-center rounded-control bg-ink px-7 text-title font-semibold text-paper transition-colors duration-150 hover:bg-ink-soft disabled:opacity-60 sm:w-auto sm:min-w-72"
       >
         {isSaving ? 'Saving…' : `Save jump ${values.jumpNumber || ''}`.trim()}
       </button>
@@ -219,12 +243,12 @@ export function JumpForm({ action, initialValues, dropZones, aircraftSuggestions
 function Field({ label, field, error, wide = false, children }: { label: string; field: JumpFormField; error?: string; wide?: boolean; children: ReactNode }) {
   return (
     <div className={wide ? 'sm:col-span-2' : ''}>
-      <label htmlFor={field} className="mb-2 block text-meta text-ink-soft">
+      <label htmlFor={field} className="mb-1.5 block text-meta font-semibold text-ink-soft">
         {label}
       </label>
       {children}
       {error ? (
-        <p id={`${field}-error`} className="mt-2 text-meta font-bold text-warn">
+        <p id={`${field}-error`} className="mt-1.5 text-meta font-semibold text-warn">
           {error}
         </p>
       ) : null}
@@ -239,22 +263,21 @@ function toggled(current: ReadonlySet<string>, id: string): Set<string> {
   return next
 }
 
-type ChipPickerProps = {
+type OptionPickerProps = {
   legend: string
   name: string
-  groups: ReadonlyArray<{ label: string | null; options: ReadonlyArray<{ id: string; name: string; hint?: string }> }>
+  groups: ReadonlyArray<{ label: string | null; options: ReadonlyArray<{ id: string; kind?: EquipmentKind; name: string; hint?: string }> }>
   selectedIds: ReadonlySet<string>
   onToggle: (id: string) => void
   carriedOverNames: readonly string[]
   emptyHint: ReactNode
 }
 
-// each option is a real checkbox hidden inside a chip, so it still works with a keyboard & a screen reader
-function ChipPicker({ legend, name, groups, selectedIds, onToggle, carriedOverNames, emptyHint }: ChipPickerProps) {
+function OptionPicker({ legend, name, groups, selectedIds, onToggle, carriedOverNames, emptyHint }: OptionPickerProps) {
   const groupsWithOptions = groups.filter((group) => group.options.length > 0)
   return (
-    <fieldset className="sm:col-span-2">
-      <legend className="mb-2 block text-meta text-ink-soft">{legend}</legend>
+    <fieldset className="sm:col-span-2 border-t border-line pt-5">
+      <legend className="mb-3 block text-meta font-semibold text-ink-soft">{legend}</legend>
       {groupsWithOptions.length === 0 ? (
         <p className="text-meta text-ink-soft">{emptyHint}</p>
       ) : (
@@ -262,25 +285,37 @@ function ChipPicker({ legend, name, groups, selectedIds, onToggle, carriedOverNa
           {groupsWithOptions.map((group) => (
             <div key={group.label ?? legend} role="group" aria-label={group.label ?? legend} className="flex flex-wrap items-center gap-2">
               {group.label ? (
-                <span aria-hidden="true" className="w-full text-meta text-ink-faint sm:w-24">
+                <span aria-hidden="true" className="w-full font-ledger text-meta text-ink-faint sm:w-28">
                   {group.label}
                 </span>
               ) : null}
-              {group.options.map((option) => (
-                <label
-                  key={option.id}
-                  className="inline-flex min-h-11 cursor-pointer select-none items-center rounded-full bg-haze px-4 font-bold text-ink-soft hover:bg-haze-strong has-checked:bg-ink has-checked:text-paper has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-route"
-                >
-                  <input type="checkbox" name={name} value={option.id} checked={selectedIds.has(option.id)} onChange={() => onToggle(option.id)} className="sr-only" />
-                  {option.name}
-                  {option.hint ? <span className="ml-1.5 font-normal opacity-75">{option.hint}</span> : null}
-                </label>
-              ))}
+              {group.options.map((option) => {
+                const checked = selectedIds.has(option.id)
+                return (
+                  <label
+                    key={option.id}
+                    className={`inline-flex min-h-11 cursor-pointer select-none items-center gap-2 whitespace-nowrap rounded-control border px-3.5 text-meta font-semibold transition-colors duration-150 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-route ${
+                      checked
+                        ? 'border-ink bg-ink text-paper'
+                        : 'border-line bg-paper text-ink-soft hover:border-ink hover:text-ink'
+                    }`}
+                  >
+                    <input type="checkbox" name={name} value={option.id} checked={checked} onChange={() => onToggle(option.id)} className="sr-only" />
+                    {option.kind ? (
+                      <GearIcon kind={option.kind} className="h-4 w-4" />
+                    ) : checked ? (
+                      <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    ) : null}
+                    <span>{option.name}</span>
+                    {option.hint ? <span className={`font-normal ${checked ? 'text-paper/75' : 'text-ink-faint'}`}>{option.hint}</span> : null}
+                  </label>
+                )
+              })}
             </div>
           ))}
         </div>
       )}
-      {carriedOverNames.length > 0 ? <p className="mt-3 text-meta text-ink-soft">Ticked from your last jump: {carriedOverNames.join(', ')}.</p> : null}
+      {carriedOverNames.length > 0 ? <p className="mt-3 text-meta text-ink-soft">Carried over: {carriedOverNames.join(', ')}.</p> : null}
     </fieldset>
   )
 }
