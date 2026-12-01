@@ -164,7 +164,9 @@ docs/               # architecture, ADRs, diagrams, roadmap & screenshots
 | `pnpm test` | Unit & contract tests |
 | `pnpm test:watch` | Tests in watch mode |
 | `pnpm db:generate` | Generates a migration from schema changes |
-| `pnpm db:migrate` | Applies pending migrations |
+| `pnpm db:migrate` | Applies pending migrations over Neon's HTTP transport |
+| `pnpm db:create-dev-user` | Creates a `users` row & prints its id for `DEV_USER_ID` |
+| `pnpm db:add-drop-zone` | Adds 1 drop zone to the global catalogue |
 
 `pnpm test` runs 149 tests covering the British Skydiving rules, the logbook statistics & the repository contracts, which run against both adapters. Every tag rule, from the starter set to which tags carry over to the next jump & which old ones to suggest retiring, lives in `src/domain/tag-rules.ts`. Design tokens live in `src/app/globals.css`, & Tailwind's default palette & type scale are cleared so only the tokens can be used. If you're an AI coding assistant, read [AGENTS.md](AGENTS.md) 1st.
 
