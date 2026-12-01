@@ -165,18 +165,18 @@ function SignOffChecklist({ grade, view }: { grade: GradeCode; view: LogbookView
                   ) : (
                     <form action={recordSignOffAction.bind(null, grade, item.key)} className="grid gap-3 sm:grid-cols-3 sm:items-end">
                       <label>
-                        <span className="mb-1.5 block text-meta font-semibold text-ink-soft">Signed on</span>
-                        <input type="date" name="signedOn" defaultValue={view.today} max={view.today} />
-                      </label>
-                      <label>
                         <span className="mb-1.5 block text-meta font-semibold text-ink-soft">Jump number</span>
                         <input type="number" name="jumpNumber" min={1} inputMode="numeric" />
+                      </label>
+                      <label>
+                        <span className="mb-1.5 block text-meta font-semibold text-ink-soft">Signed on</span>
+                        <input type="date" name="signedOn" max={view.today} />
                       </label>
                       <label>
                         <span className="mb-1.5 block text-meta font-semibold text-ink-soft">Signed by</span>
                         <input type="text" name="signedBy" maxLength={80} autoComplete="off" />
                       </label>
-                      <p className="text-meta text-ink-soft sm:col-span-3">Lost the date? Clear it and give the jump number, and that jump's date is used.</p>
+                      <p className="text-meta text-ink-soft sm:col-span-3">Give the jump it was signed on and its date is used. A brief signed on the ground just needs the date.</p>
                       <button type="submit" className="min-h-[3.125rem] rounded-control bg-ink px-5 font-semibold text-paper transition-colors hover:bg-ink-soft sm:col-span-3 sm:justify-self-start">
                         Mark as signed
                       </button>
