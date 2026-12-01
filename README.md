@@ -67,7 +67,7 @@ Stats cover totals, freefall time & distance, rolling 30, 90 & 365-day windows, 
 
 <img src="docs/screenshots/light-and-dark.png" alt="The same jump page on two phones, one in light mode and one in dark mode" width="100%">
 
-The interface is tuned for glare. Every piece of text that matters clears a 7:1 contrast ratio, the only typeface is B612, which Airbus designed for cockpit displays, & navigation uses words because an icon in bright sun is a guess. I chose a single accent colour, the magenta avionics use for the route being flown, & reserved it for progress towards the next licence so it always means the same thing. Dark mode is a toggle for the drive home.
+The interface is tuned for glare & laid out like a ruled paper logbook. Every piece of text that matters clears a 7:1 contrast ratio, with Fraunces for headings, Plus Jakarta Sans for reading & IBM Plex Mono for the figures, so the ledger columns line up the way they do on paper. Navigation still uses words, & Lucide supplies the few icons. Magenta, the colour avionics use for the route being flown, is kept for progress towards the next licence, & crimson, the ledger's margin rule, for safety warnings, so each colour always means the same thing. Dark mode is a toggle for the drive home, & the app can be installed to a phone's home screen.
 
 ## Try it in 2 minutes
 
@@ -175,5 +175,5 @@ TBD. The project will be source-available, & the licence file will be added befo
 ## Acknowledgements
 
 - British Skydiving for the progression frameworks the app encodes
-- Airbus & the B612 project for the typeface, released under the SIL Open Font License
+- The designers of Fraunces, Plus Jakarta Sans & IBM Plex Mono, released under the SIL Open Font License, & the Lucide icons, released under the ISC licence
 - The open-source community behind every package in `package.json`

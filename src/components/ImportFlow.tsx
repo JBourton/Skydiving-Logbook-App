@@ -1,14 +1,12 @@
 'use client'
 
+import { AlertTriangle, Camera } from 'lucide-react'
 import { useActionState, useState } from 'react'
 import { deployAltitudeWarning } from '~/domain/deploy-altitude'
 import { missingFields } from '~/domain/jump-completeness'
 import { estimateFreefallSeconds } from '~/domain/logbook-insights'
-import type { LicenceLevel } from '~/domain/progression'
+import { type LicenceAward, licenceOn } from '~/domain/qualification'
 import { emptyReviewSaveState, type JumpFormField, type JumpFormValues, type ReviewSaveState } from '~/lib/form-state'
-
-// the OCR trust boundary from ARCHITECTURE.md §4: whatever the model read stays a draft until it's
-// been looked at here, & only ticked drafts are sent to the server, which validates them again
 
 type ReviewDraft = { position: number; keep: boolean; values: JumpFormValues }
 
@@ -18,14 +16,13 @@ type ImportFlowProps = {
   canReadPages: boolean
   dropZones: ReadonlyArray<{ id: string; name: string }>
   action: (state: ReviewSaveState, formData: FormData) => Promise<ReviewSaveState>
-  licence: LicenceLevel
+  licenceHistory: readonly LicenceAward[]
 }
 
 function numberOrNull(value: string): number | null {
   return value.trim() === '' || Number.isNaN(Number(value)) ? null : Number(value)
 }
 
-// a dropped 0 is the classic handwriting misread: "3500" comes back as "350"
 function likelyMisreadDeploy(deployFt: number | null): number | null {
   if (deployFt === null || deployFt >= 1000) return null
   const corrected = deployFt * 10
@@ -34,7 +31,7 @@ function likelyMisreadDeploy(deployFt: number | null): number | null {
 
 type Check = { tone: 'warn' | 'caution'; message: string; fix?: { label: string; field: JumpFormField; value: string } }
 
-function checksFor(draft: ReviewDraft, previousNumber: number | null, licence: LicenceLevel): Check[] {
+function checksFor(draft: ReviewDraft, previousNumber: number | null, licenceHistory: readonly LicenceAward[]): Check[] {
   const { values } = draft
   const checks: Check[] = []
   const exitFt = numberOrNull(values.exitAltitudeFt)
@@ -45,7 +42,8 @@ function checksFor(draft: ReviewDraft, previousNumber: number | null, licence: L
     checks.push({ tone: 'caution', message: "Couldn't read the jump number", fix: suggestion })
   }
   const misread = likelyMisreadDeploy(deployFt)
-  const warning = deployAltitudeWarning(deployFt, licence)
+  // judged by the licence held on the draft's own date, & a draft without a date gets the strictest rules
+  const warning = deployAltitudeWarning(deployFt, licenceOn(licenceHistory, values.date))
   if (warning) {
     checks.push({ tone: 'warn', message: warning, fix: misread ? { label: `Change to ${misread.toLocaleString('en-GB')} ft`, field: 'deployAltitudeFt', value: String(misread) } : undefined })
   }
@@ -57,7 +55,7 @@ function checksFor(draft: ReviewDraft, previousNumber: number | null, licence: L
   return checks
 }
 
-export function ImportFlow({ initialDrafts, pageLabel, canReadPages, dropZones, action, licence }: ImportFlowProps) {
+export function ImportFlow({ initialDrafts, pageLabel, canReadPages, dropZones, action, licenceHistory }: ImportFlowProps) {
   const [state, formAction, isSaving] = useActionState(action, emptyReviewSaveState)
   const [drafts, setDrafts] = useState<ReviewDraft[]>(initialDrafts.map((values, position) => ({ position, keep: true, values })))
   const [chosenPhotos, setChosenPhotos] = useState<string[]>([])
@@ -74,9 +72,9 @@ export function ImportFlow({ initialDrafts, pageLabel, canReadPages, dropZones, 
 
   return (
     <div className="mt-6">
-      <ol aria-label="Steps" className="flex flex-wrap gap-x-6 gap-y-1 text-meta">
+      <ol aria-label="Steps" className="flex flex-wrap gap-x-6 gap-y-2 border-b border-line pb-4 font-ledger text-meta">
         {['Add photos', 'Check each jump', 'Save to your logbook'].map((label, index) => (
-          <li key={label} aria-current={index + 1 === currentStep ? 'step' : undefined} className="text-ink-soft aria-[current=step]:font-bold aria-[current=step]:text-ink">
+          <li key={label} aria-current={index + 1 === currentStep ? 'step' : undefined} className="text-ink-soft aria-[current=step]:font-semibold aria-[current=step]:text-ink">
             {index + 1}. {label}
           </li>
         ))}
@@ -89,30 +87,35 @@ export function ImportFlow({ initialDrafts, pageLabel, canReadPages, dropZones, 
           <input type="hidden" name="drafts" value={JSON.stringify(keptDrafts.map(({ position, values }) => ({ position, values })))} />
           <div className="lg:sticky lg:top-6 lg:self-start">
             <SampleLogbookPage drafts={initialDrafts} />
-            {pageLabel ? <p className="mt-3 text-meta text-ink-soft">{pageLabel}, as read from your photo</p> : null}
+            {pageLabel ? <p className="mt-3 font-ledger text-meta text-ink-soft">{pageLabel}, as read from your photo</p> : null}
           </div>
 
           <div className="flex flex-col gap-5">
             {state.formError ? (
-              <p role="alert" className="rounded-control bg-warn-soft px-4 py-3 font-bold text-warn">
-                {state.formError}
+              <p role="alert" className="flex items-center gap-2.5 rounded-control border border-warn/35 bg-warn-soft px-4 py-3 font-semibold text-warn">
+                <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{state.formError}</span>
               </p>
             ) : null}
             {drafts.map((draft, index) => (
               <DraftReview
                 key={draft.position}
                 draft={draft}
-                checks={checksFor(draft, numberOrNull(drafts[index - 1]?.values.jumpNumber ?? ''), licence)}
+                checks={checksFor(draft, numberOrNull(drafts[index - 1]?.values.jumpNumber ?? ''), licenceHistory)}
                 errors={state.errorsByDraft[draft.position] ?? {}}
                 dropZones={dropZones}
                 onChange={(change) => updateDraft(draft.position, change)}
               />
             ))}
-            <div className="sticky bottom-24 z-30 flex flex-col gap-2 rounded-panel bg-paper py-3 sm:flex-row sm:items-center md:bottom-4">
-              <button type="submit" disabled={isSaving || keptDrafts.length === 0} className="min-h-16 rounded-control bg-ink px-8 text-title font-bold text-paper hover:bg-ink-soft disabled:opacity-50">
+            <div className="sticky bottom-20 z-30 flex flex-col gap-2 border-t border-line bg-paper py-3 sm:flex-row sm:items-center md:bottom-0">
+              <button
+                type="submit"
+                disabled={isSaving || keptDrafts.length === 0}
+                className="min-h-14 rounded-control bg-ink px-7 text-title font-semibold text-paper transition-colors hover:bg-ink-soft disabled:opacity-50"
+              >
                 {isSaving ? 'Saving…' : `Save ${keptDrafts.length} ${keptDrafts.length === 1 ? 'jump' : 'jumps'}`}
               </button>
-              {drafts.length > keptDrafts.length ? <p className="text-meta text-ink-soft">{drafts.length - keptDrafts.length} left out</p> : null}
+              {drafts.length > keptDrafts.length ? <p className="font-ledger text-meta text-ink-soft">{drafts.length - keptDrafts.length} left out</p> : null}
             </div>
           </div>
         </form>
@@ -124,8 +127,9 @@ export function ImportFlow({ initialDrafts, pageLabel, canReadPages, dropZones, 
 function PhotoPicker({ chosenPhotos, onChoose, canReadPages }: { chosenPhotos: string[]; onChoose: (urls: string[]) => void; canReadPages: boolean }) {
   return (
     <div className="mt-8 max-w-[40rem]">
-      <label className="flex min-h-48 cursor-pointer flex-col items-center justify-center gap-2 rounded-panel border-2 border-dashed border-line bg-haze px-6 text-center hover:border-ink-soft">
-        <span className="text-title font-bold">Choose photos of logbook pages</span>
+      <label className="flex min-h-48 cursor-pointer flex-col items-center justify-center gap-2 rounded-panel border border-dashed border-line bg-haze px-6 text-center transition-colors hover:border-ink">
+        <Camera className="h-6 w-6 text-ink-soft" aria-hidden="true" />
+        <span className="font-serif text-title font-semibold text-ink">Choose photos of logbook pages</span>
         <span className="text-meta text-ink-soft">On a phone this opens the camera. Flat, well-lit pages read best.</span>
         <input
           type="file"
@@ -140,16 +144,15 @@ function PhotoPicker({ chosenPhotos, onChoose, canReadPages }: { chosenPhotos: s
         <ul className="mt-5 grid grid-cols-3 gap-3 sm:grid-cols-4">
           {chosenPhotos.map((url) => (
             <li key={url}>
-              {/* local previews only, so a plain img is right here rather than next/image */}
-              <img src={url} alt="Chosen logbook page" className="aspect-[3/4] w-full rounded-control object-cover" />
+              <img src={url} alt="Chosen logbook page" className="aspect-[3/4] w-full rounded-control border border-line object-cover" />
             </li>
           ))}
         </ul>
       ) : null}
-      <button type="button" disabled={!canReadPages || chosenPhotos.length === 0} className="mt-6 min-h-14 rounded-control bg-ink px-6 font-bold text-paper disabled:opacity-45">
+      <button type="button" disabled={!canReadPages || chosenPhotos.length === 0} className="mt-6 min-h-12 rounded-control bg-ink px-6 font-semibold text-paper disabled:opacity-45">
         Read {chosenPhotos.length > 1 ? `${chosenPhotos.length} pages` : 'page'}
       </button>
-      {!canReadPages ? <p className="mt-3 text-meta text-ink-soft">Reading pages needs the OCR service, which isn't connected yet.</p> : null}
+      {!canReadPages ? <p className="mt-3 text-meta text-ink-soft">Reading pages needs the OCR service, which isn&apos;t connected yet.</p> : null}
     </div>
   )
 }
@@ -167,7 +170,7 @@ function DraftReview({ draft, checks, errors, dropZones, onChange }: DraftReview
   const [isOpen, setIsOpen] = useState(needsAttention)
   const input = (field: JumpFormField, label: string, type: 'number' | 'date' | 'text' = 'number', className = '') => (
     <label className={`block ${className}`}>
-      <span className="mb-1.5 block text-meta text-ink-soft">{label}</span>
+      <span className="mb-1.5 block text-meta font-semibold text-ink-soft">{label}</span>
       <input
         type={type}
         inputMode={type === 'number' ? 'numeric' : undefined}
@@ -175,32 +178,49 @@ function DraftReview({ draft, checks, errors, dropZones, onChange }: DraftReview
         onChange={(event) => onChange({ field, value: event.target.value })}
         aria-invalid={errors[field] ? true : undefined}
       />
-      {errors[field] ? <span className="mt-1 block text-meta font-bold text-warn">{errors[field]}</span> : null}
+      {errors[field] ? <span className="mt-1 block text-meta font-semibold text-warn">{errors[field]}</span> : null}
     </label>
   )
 
   return (
-    <article className={`rounded-panel px-5 py-4 ${draft.keep ? 'bg-haze' : 'bg-paper outline-2 outline-line outline-dashed'}`}>
+    <article className={`rounded-panel border px-5 py-4 ${draft.keep ? 'border-line bg-paper' : 'border-dashed border-line bg-haze/50 opacity-75'}`}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <label className="flex min-h-11 cursor-pointer items-center gap-3">
-          <input type="checkbox" checked={draft.keep} onChange={(event) => onChange({ keep: event.target.checked })} className="h-6 w-6 accent-[var(--ink)]" />
-          <span className="text-title font-bold">{draft.values.jumpNumber ? `Jump ${draft.values.jumpNumber}` : 'Jump number unreadable'}</span>
+          <input type="checkbox" checked={draft.keep} onChange={(event) => onChange({ keep: event.target.checked })} className="h-5 w-5 accent-[var(--ink)]" />
+          <span className="font-ledger text-title font-semibold text-ink">{draft.values.jumpNumber ? `Jump ${draft.values.jumpNumber}` : 'Jump number unreadable'}</span>
         </label>
-        <button type="button" onClick={() => setIsOpen(!isOpen)} aria-expanded={isOpen} className="min-h-11 rounded-control px-3 text-meta font-bold text-ink-soft underline decoration-2 underline-offset-4">
+        <button
+          type="button"
+          onClick={() => setIsOpen(!isOpen)}
+          aria-expanded={isOpen}
+          className="min-h-11 rounded-control px-3 text-meta font-semibold text-ink-soft underline decoration-line underline-offset-4 hover:text-ink hover:decoration-ink"
+        >
           {isOpen ? 'Done' : needsAttention ? 'Check' : 'Edit'}
         </button>
       </div>
-      <p className={`text-meta ${checks.length > 0 ? 'font-bold text-caution' : 'text-ink-soft'}`}>
+      <p className={`text-meta ${checks.length > 0 ? 'font-semibold text-caution' : 'text-ink-soft'}`}>
         {checks.length === 0 ? 'Looks complete' : `${checks.length} ${checks.length === 1 ? 'thing' : 'things'} to check`}
       </p>
 
       {checks.length > 0 ? (
         <ul className="mt-3 flex flex-col gap-2">
           {checks.map((check) => (
-            <li key={check.message} className={`flex flex-wrap items-center justify-between gap-2 rounded-control px-3 py-2 ${check.tone === 'warn' ? 'bg-warn-soft text-warn' : 'bg-caution-soft text-caution'}`}>
-              <span className="font-bold">{check.message}</span>
+            <li
+              key={check.message}
+              className={`flex flex-wrap items-center justify-between gap-2 rounded-control border px-3.5 py-2.5 ${
+                check.tone === 'warn' ? 'border-warn/35 bg-warn-soft text-warn' : 'border-caution/35 bg-caution-soft text-caution'
+              }`}
+            >
+              <span className="flex items-center gap-2 font-semibold">
+                <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                {check.message}
+              </span>
               {check.fix ? (
-                <button type="button" onClick={() => check.fix && onChange({ field: check.fix.field, value: check.fix.value })} className="min-h-10 rounded-full bg-paper px-4 text-meta font-bold text-ink">
+                <button
+                  type="button"
+                  onClick={() => check.fix && onChange({ field: check.fix.field, value: check.fix.value })}
+                  className="min-h-10 rounded-control border border-line bg-paper px-3.5 text-meta font-semibold text-ink hover:border-ink"
+                >
                   {check.fix.label}
                 </button>
               ) : null}
@@ -210,11 +230,11 @@ function DraftReview({ draft, checks, errors, dropZones, onChange }: DraftReview
       ) : null}
 
       {isOpen ? (
-        <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+        <div className="mt-4 grid grid-cols-2 gap-3 border-t border-line pt-4 md:grid-cols-4">
           {input('jumpNumber', 'Jump number', 'number', 'col-span-2 sm:col-span-1')}
           {input('date', 'Date', 'date', 'col-span-2 sm:col-span-1')}
           <label className="col-span-2 block">
-            <span className="mb-1.5 block text-meta text-ink-soft">Drop zone</span>
+            <span className="mb-1.5 block text-meta font-semibold text-ink-soft">Drop zone</span>
             <select value={draft.values.dropZoneId} onChange={(event) => onChange({ field: 'dropZoneId', value: event.target.value })}>
               <option value="">Not recorded</option>
               {dropZones.map((dropZone) => (
@@ -237,7 +257,6 @@ function DraftReview({ draft, checks, errors, dropZones, onChange }: DraftReview
   )
 }
 
-/** Stand-in photo for demo mode: a ruled logbook page "handwritten" in biro blue. */
 function SampleLogbookPage({ drafts }: { drafts: JumpFormValues[] }) {
   const columns = [
     { label: 'No.', x: 14 },
@@ -249,23 +268,22 @@ function SampleLogbookPage({ drafts }: { drafts: JumpFormValues[] }) {
   ]
   const rowHeight = 46
   return (
-    <svg viewBox="0 0 420 300" role="img" aria-label="Photo of a handwritten logbook page" className="w-full rounded-control">
-      <rect width={420} height={300} fill="#f6f7f4" />
+    <svg viewBox="0 0 420 300" role="img" aria-label="Photo of a handwritten logbook page" className="w-full rounded-panel border border-line">
+      <rect width={420} height={300} fill="#FCFBF8" />
       {columns.map((column) => (
-        <text key={column.label} x={column.x} y={26} fontSize={11} fill="#7d8aa3">
+        <text key={column.label} x={column.x} y={26} fontSize={11} fill="#666E7E">
           {column.label}
         </text>
       ))}
       {Array.from({ length: 7 }, (_, index) => (
-        <line key={index} x1={0} x2={420} y1={36 + index * rowHeight} y2={36 + index * rowHeight} stroke="#b9c6dc" strokeWidth={1} />
+        <line key={index} x1={0} x2={420} y1={36 + index * rowHeight} y2={36 + index * rowHeight} stroke="#D8DEE7" strokeWidth={1} />
       ))}
-      {columns.slice(1).map((column) => (
-        <line key={column.label} x1={column.x - 8} x2={column.x - 8} y1={14} y2={300} stroke="#e1b7b7" strokeWidth={1} />
+      {columns.slice(1).map((column, index) => (
+        <line key={column.label} x1={column.x - 8} x2={column.x - 8} y1={14} y2={300} stroke={index === 0 ? '#B4232C' : '#E0B4B7'} strokeWidth={index === 0 ? 1.25 : 0.9} opacity={0.75} />
       ))}
       {drafts.map((draft, index) => {
         const y = 36 + index * rowHeight + 30
         const deploy = numberOrNull(draft.deployAltitudeFt)
-        // the page shows what was actually written; the OCR's mistakes live in the drafts, not here
         const writtenDeploy = deploy !== null && deploy < 1000 ? deploy * 10 : deploy
         const cells = [
           draft.jumpNumber || '6?',
@@ -276,7 +294,7 @@ function SampleLogbookPage({ drafts }: { drafts: JumpFormValues[] }) {
           draft.description.slice(0, 24),
         ]
         return (
-          <g key={index} fill="#24409a" fontStyle="italic" fontSize={14} transform={`rotate(${index % 2 === 0 ? -0.6 : 0.4} 200 ${y})`}>
+          <g key={index} fill="#1B2E5E" fontStyle="italic" fontSize={14} transform={`rotate(${index % 2 === 0 ? -0.5 : 0.35} 200 ${y})`}>
             {cells.map((cell, cellIndex) => (
               <text key={cellIndex} x={columns[cellIndex].x + (cellIndex % 2) * 2} y={y} opacity={cellIndex === 0 && !draft.jumpNumber ? 0.35 : 0.92}>
                 {cell}

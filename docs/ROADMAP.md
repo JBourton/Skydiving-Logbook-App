@@ -4,13 +4,12 @@ This is the running list of what's left to build, gathered from the frontend rev
 
 ## Database & ports
 
-- [ ] Run `pnpm db:migrate` on Neon to apply migrations 0001 & 0002 before using real data. Both only add tables & columns, so existing rows are safe
+- [ ] Connect Neon: run `pnpm db:migrate` to apply migrations 0001 & 0002 (both only add, so existing rows are safe), then create your `users` row & set `DEV_USER_ID` until sign-in creates it
 - [ ] Add a `logbook_pages` table for uploaded pages & make `jumps.ocr_source_id` a real foreign key
 - [ ] Add jump partners to the jump repository (the table already exists)
 - [ ] Save reviewed scans with 1 multi-row `INSERT` (a `createMany` method), so a review saves all or nothing
 - [ ] Seed the `drop_zones` catalogue with UK drop zones & their coordinates, & add a way to add a missing one
 - [ ] Recreate & commit the seed & smoke-test scripts, which never made it into the repo
-- [ ] Judge deploy warnings by the licence held on each jump's date with `licenceOn()`, instead of 1 licence for the whole logbook through `licenceForRules()`
 - [ ] Replace each `getPreviewOnlyData()` field as its port lands, then delete the function
 
 ## Sign-in
@@ -37,7 +36,8 @@ This is the running list of what's left to build, gathered from the frontend rev
 - [ ] Add Playwright tests for logging a jump & reviewing a scanned page
 - [ ] Add a CI workflow that type-checks, tests & builds every pull request
 - [ ] Add structured logging (Pino) & Sentry
-- [ ] Consider pnpm's `minimumReleaseAge` setting, so new package versions have to age before they install
+- [ ] Consider pnpm's `minimumReleaseAge` setting, so new package versions have to age before they install. Until then `lucide-react` is pinned to an exact release over 2 weeks old
+- [ ] Decide whether to add a service worker. The install prompt & the offline notice are in, but nothing is cached, so the app doesn't work offline yet
 
 ## Deploying
 
@@ -47,6 +47,7 @@ This is the running list of what's left to build, gathered from the frontend rev
 ## Docs & housekeeping
 
 - [ ] Re-upload README, ARCHITECTURE, AGENTS, CLAUDE & this file to the Claude Project whenever they change
+- [ ] Retake the README screenshots, which still show the design from before the paper-ledger redesign
 - [ ] Move logbook filtering into SQL if the logbook outgrows filtering in memory
 - [ ] Add shadcn/ui only when a primitive needs it, such as a searchable drop-zone picker
 
@@ -60,6 +61,9 @@ This is the running list of what's left to build, gathered from the frontend rev
 
 ## Recently done
 
+- [x] The paper-ledger redesign: Fraunces, Plus Jakarta Sans & IBM Plex Mono, Lucide icons & an installable app manifest, with the progression screens restyled to match
+- [x] Opening heights judged jump by jump, by the licence held on each jump's date, in the logbook, on each jump's page, in the jump form & on the scan review
+- [x] Sign-offs take their jump's date straight away, with no default date to clear 1st
 - [x] Licences, grades & sign-offs work end to end (ADR 0003 built): a `ProgressionRepository` with both adapters & shared contract tests, a record & remove form in Settings that borrows the jump's date when the real one is lost, tick boxes on the Progress sign-off checklists, & a gentle prompt on Today when no licence is recorded
 - [x] Migration 0002 adds `qualifications` & `sign_offs`, with PGlite tests checking what Postgres enforces by itself: a date on every award, 1 row per award & per sign-off item, & what happens when a user or jump is deleted
 - [x] ADR 0003's last open question settled: an award whose date is lost borrows the date of the jump it was signed on

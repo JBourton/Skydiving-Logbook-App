@@ -1,3 +1,4 @@
+import { Download } from 'lucide-react'
 import type { Metadata } from 'next'
 import { cookies } from 'next/headers'
 import {
@@ -10,18 +11,20 @@ import {
   retireTagsAction,
   setTagRetiredAction,
 } from '~/app/(app)/settings/actions'
+import { PWAInstallButton } from '~/components/PWAInstall'
 import { PageHeader, Section, TextLink } from '~/components/Primitives'
 import { ThemeToggle } from '~/components/ThemeToggle'
 import { gradeCodes, gradeNames, isGradeCode, licenceCodes, prerequisiteWarnings } from '~/domain/progression'
 import type { Qualification } from '~/domain/qualification'
-import { missingStarterTags, tagRuleSettings, tagsToSuggestRetiring } from '~/domain/tag-rules'
 import { type Tag, tagCategories } from '~/domain/tag'
+import { missingStarterTags, tagRuleSettings, tagsToSuggestRetiring } from '~/domain/tag-rules'
 import { formatDate, pluralise, tagCategoryLabels } from '~/lib/format'
 import { type LogbookView, loadLogbook, progressionSnapshotFor, signedOnJumpText, tagLastUsedOn } from '~/lib/logbook-view'
 
 export const metadata: Metadata = { title: 'Settings' }
 
-const quietButton = 'inline-flex min-h-14 items-center rounded-control bg-haze px-6 font-bold hover:bg-haze-strong'
+const quietButton =
+  'inline-flex min-h-12 items-center gap-2 whitespace-nowrap rounded-control border border-line bg-paper px-5 font-semibold text-ink transition-colors hover:border-ink hover:bg-haze'
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>
 
@@ -36,18 +39,21 @@ export default async function SettingsPage({ searchParams }: { searchParams: Sea
     <>
       <PageHeader title="Settings" />
 
-      <Section title="Appearance" description="Light is tuned for reading outdoors. Dark is there for the drive home.">
-        <ThemeToggle initialTheme={theme} />
+      <Section title="Appearance & app" description="Light paper is tuned for reading outdoors. Dark is there for the drive home.">
+        <div className="flex flex-wrap items-center gap-3">
+          <ThemeToggle initialTheme={theme} />
+          <PWAInstallButton />
+        </div>
       </Section>
 
       <LicenceSettings view={view} status={licenceStatus} />
 
       <TagSettings view={view} status={tagStatus} />
 
-      <Section title="Export & backup" description="Your logbook is yours. The JSON backup has every jump & the drop zones they reference.">
+      <Section title="Export & backup" description="Your logbook is yours. The JSON backup has every jump and the drop zones they reference.">
         <div className="flex flex-wrap gap-3">
-          {/* a plain <a>, not <Link>: this is a file download from a route handler, not a page */}
           <a href="/api/export" download className={quietButton}>
+            <Download className="h-4 w-4" aria-hidden="true" />
             Download JSON backup
           </a>
           <button type="button" disabled className={`${quietButton} opacity-45`}>
@@ -70,8 +76,8 @@ export default async function SettingsPage({ searchParams }: { searchParams: Sea
 }
 
 const licenceProblemMessages: Record<string, string> = {
-  duplicate: 'You already hold that. To correct it, remove it & record it again.',
-  invalid: 'Check the date & jump number, then try again.',
+  duplicate: 'You already hold that. To correct it, remove it and record it again.',
+  invalid: 'Check the date and jump number, then try again.',
   'needs-a-date': 'Give the date it was awarded, or the number of the jump it was signed on.',
   'jump-not-found': "There's no jump with that number in your logbook.",
   'not-found': "That record doesn't exist any more.",
@@ -105,27 +111,27 @@ function LicenceSettings({ view, status }: { view: LogbookView; status: string }
   const gradesToRecord = gradeCodes.filter((code) => !heldCodes.has(code))
 
   return (
-    <Section id="licence" title="Licence & grades" description="Copied from your British Skydiving licence card. Progress & currency are worked out from these.">
+    <Section id="licence" title="Licence & grades" description="Copied from your British Skydiving licence card. Progress and currency are worked out from these.">
       {message ? (
-        <p role="status" className={`mb-6 rounded-control px-4 py-3 font-bold ${message.isProblem ? 'bg-caution-soft text-caution' : 'bg-haze'}`}>
+        <p role="status" className={`mb-6 rounded-control border px-4 py-3 font-semibold ${message.isProblem ? 'border-caution/35 bg-caution-soft text-caution' : 'border-line bg-haze text-ink'}`}>
           {message.text}
         </p>
       ) : null}
 
       {view.qualifications.length > 0 ? (
-        <ul className="flex max-w-[44rem] flex-col gap-1">
+        <ul className="max-w-[44rem] divide-y divide-line border-t border-line">
           {view.qualifications.map((qualification) => (
             <AwardRow key={qualification.id} view={view} qualification={qualification} missing={prerequisiteWarnings(qualification.code, snapshot).map((requirement) => requirement.label)} />
           ))}
         </ul>
       ) : (
-        <p className="max-w-[44rem] text-ink-soft">Nothing recorded yet, so currency follows student rules, the strictest there are. Record your licence below & Today uses yours instead.</p>
+        <p className="max-w-[44rem] text-ink-soft">Nothing recorded yet, so currency follows student rules, the strictest there are. Record your licence below and Today uses yours instead.</p>
       )}
 
       {licencesToRecord.length + gradesToRecord.length > 0 ? (
         <form action={recordQualificationAction} className="mt-8 grid max-w-[44rem] gap-3 sm:grid-cols-2 sm:items-end">
           <label>
-            <span className="mb-1.5 block text-meta text-ink-soft">Licence or grade</span>
+            <span className="mb-1.5 block text-meta font-semibold text-ink-soft">Licence or grade</span>
             <select name="code" required defaultValue="">
               <option value="" disabled>
                 Choose one
@@ -151,19 +157,19 @@ function LicenceSettings({ view, status }: { view: LogbookView; status: string }
             </select>
           </label>
           <label>
-            <span className="mb-1.5 block text-meta text-ink-soft">Awarded on</span>
+            <span className="mb-1.5 block text-meta font-semibold text-ink-soft">Awarded on</span>
             <input type="date" name="awardedOn" max={view.today} />
           </label>
           <label>
-            <span className="mb-1.5 block text-meta text-ink-soft">Jump it was signed on</span>
+            <span className="mb-1.5 block text-meta font-semibold text-ink-soft">Jump it was signed on</span>
             <input type="number" name="jumpNumber" min={1} inputMode="numeric" />
           </label>
           <label>
-            <span className="mb-1.5 block text-meta text-ink-soft">Signed by</span>
+            <span className="mb-1.5 block text-meta font-semibold text-ink-soft">Signed by</span>
             <input type="text" name="awardedBy" maxLength={80} autoComplete="off" />
           </label>
-          <p className="text-meta text-ink-soft sm:col-span-2">Lost the date? Leave it empty & give the jump it was signed on, & that jump's date is used.</p>
-          <button type="submit" className="min-h-[3.25rem] rounded-control bg-ink px-6 font-bold text-paper hover:bg-ink-soft sm:justify-self-start">
+          <p className="text-meta text-ink-soft sm:col-span-2">Lost the date? Leave it empty and give the jump it was signed on, and that jump's date is used.</p>
+          <button type="submit" className="min-h-[3.125rem] rounded-control bg-ink px-6 font-semibold text-paper transition-colors hover:bg-ink-soft sm:justify-self-start">
             Record
           </button>
         </form>
@@ -178,21 +184,21 @@ function AwardRow({ view, qualification, missing }: { view: LogbookView; qualifi
   return (
     <li>
       <details className="group">
-        <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-4 rounded-control px-2 hover:bg-haze [&::-webkit-details-marker]:hidden">
+        <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-4 px-2 py-2 hover:bg-haze [&::-webkit-details-marker]:hidden">
           <span>
-            <span className="font-bold">{awardTitle(qualification)}</span>
+            <span className="font-semibold text-ink">{awardTitle(qualification)}</span>
             <span className="block text-meta text-ink-soft">{awardedLine(view, qualification)}</span>
             {missing.length > 0 ? <span className="block text-meta text-ink-soft">Not in your logbook yet: {missing.join(', ')}.</span> : null}
           </span>
-          <span className="shrink-0 text-meta font-bold text-ink-soft underline decoration-2 underline-offset-4 group-open:no-underline">
+          <span className="shrink-0 text-meta font-semibold text-ink-soft underline decoration-line underline-offset-4 group-open:no-underline">
             <span className="group-open:hidden">Edit</span>
             <span className="hidden group-open:inline">Close</span>
           </span>
         </summary>
-        <div className="mt-1 mb-3 flex flex-wrap items-center gap-3 rounded-panel bg-haze p-4">
-          <p className="text-meta">To correct a date or signer, remove it & record it again.</p>
+        <div className="mb-3 flex flex-wrap items-center gap-3 rounded-panel border border-line bg-haze p-4">
+          <p className="text-meta">To correct a date or signer, remove it and record it again.</p>
           <form action={removeQualificationAction.bind(null, qualification.id)}>
-            <button type="submit" className="min-h-[3.25rem] rounded-control bg-warn-soft px-5 font-bold text-warn">
+            <button type="submit" className="min-h-11 rounded-control border border-warn/35 bg-warn-soft px-5 font-semibold text-warn">
               Remove
             </button>
           </form>
@@ -204,19 +210,18 @@ function AwardRow({ view, qualification, missing }: { view: LogbookView; qualifi
 
 const tagProblemMessages: Record<string, string> = {
   'duplicate-name': 'You already have a tag with that name.',
-  'invalid-name': 'Tag names need between 1 & 40 characters.',
+  'invalid-name': 'Tag names need between 1 and 40 characters.',
   'not-found': "That tag doesn't exist any more.",
 }
 
 const tagDoneMessages: Record<string, string> = {
   added: 'Tag added.',
   renamed: 'Tag renamed.',
-  deleted: 'Tag deleted & taken off its jumps.',
+  deleted: 'Tag deleted and taken off its jumps.',
   retired: 'Tag retired. It stays on your past jumps.',
   restored: 'Tag brought back.',
 }
 
-// the actions send back a short code instead of a sentence, so nobody can put made-up text on this page via the URL
 function tagStatusMessage(status: string): { text: string; isProblem: boolean } | null {
   const starterMatch = /^starter-added-(\d+)$/.exec(status)
   if (starterMatch) {
@@ -245,34 +250,39 @@ function TagSettings({ view, status }: { view: LogbookView; status: string }) {
   }
 
   return (
-    <Section id="tags" title="Tags" description="Yours to add, rename, retire & delete. Discipline tags drive the per-discipline currency on Today.">
+    <Section id="tags" title="Tags" description="Yours to add, rename, retire and delete. Discipline tags drive the per-discipline currency on Today.">
       {message ? (
-        <p role="status" className={`mb-6 rounded-control px-4 py-3 font-bold ${message.isProblem ? 'bg-caution-soft text-caution' : 'bg-haze'}`}>
+        <p
+          role="status"
+          className={`mb-6 rounded-control border px-4 py-3 font-semibold ${
+            message.isProblem ? 'border-caution/35 bg-caution-soft text-caution' : 'border-line bg-haze text-ink'
+          }`}
+        >
           {message.text}
         </p>
       ) : null}
 
       {missing.length > 0 ? (
-        <form action={addStarterTagsAction} className="mb-8 max-w-[44rem] rounded-panel bg-haze px-5 py-5">
-          <p className="font-bold">{isWholeSetMissing ? 'Start with the starter set' : `${pluralise(missing.length, 'starter tag')} you don't have yet`}</p>
+        <form action={addStarterTagsAction} className="mb-8 max-w-[44rem] rounded-panel border border-line bg-haze px-5 py-5">
+          <p className="font-semibold text-ink">{isWholeSetMissing ? 'Start with the starter set' : `${pluralise(missing.length, 'starter tag')} you don't have yet`}</p>
           <p className="mt-1 text-meta text-ink-soft">{missing.map((tag) => tag.name).join(', ')}</p>
-          <button type="submit" className="mt-4 min-h-12 rounded-control bg-ink px-5 font-bold text-paper hover:bg-ink-soft">
+          <button type="submit" className="mt-4 min-h-11 rounded-control bg-ink px-5 font-semibold text-paper transition-colors hover:bg-ink-soft">
             {isWholeSetMissing ? 'Add the starter set' : 'Add them'}
           </button>
         </form>
       ) : null}
 
       {suggestedForRetiring.length > 0 ? (
-        <form action={retireTagsAction} className="mb-8 max-w-[44rem] rounded-panel bg-haze px-5 py-5">
+        <form action={retireTagsAction} className="mb-8 max-w-[44rem] rounded-panel border border-line bg-haze px-5 py-5">
           {suggestedForRetiring.map((tag) => (
             <input key={tag.id} type="hidden" name="tagIds" value={tag.id} />
           ))}
-          <p className="font-bold">Tidy up {pluralise(suggestedForRetiring.length, 'old tag')}</p>
+          <p className="font-semibold text-ink">Tidy up {pluralise(suggestedForRetiring.length, 'old tag')}</p>
           <p className="mt-1 text-meta text-ink-soft">
             {suggestedForRetiring.map((tag) => tag.name).join(', ')} {suggestedForRetiring.length === 1 ? "hasn't" : "haven't"} been used for over{' '}
-            {tagRuleSettings.retireSuggestion.unusedForMonths} months. Retiring hides them from the jump form, & they stay on your past jumps.
+            {tagRuleSettings.retireSuggestion.unusedForMonths} months. Retiring hides them from the jump form, and they stay on your past jumps.
           </p>
-          <button type="submit" className="mt-4 min-h-12 rounded-control bg-ink px-5 font-bold text-paper hover:bg-ink-soft">
+          <button type="submit" className="mt-4 min-h-11 rounded-control bg-ink px-5 font-semibold text-paper transition-colors hover:bg-ink-soft">
             {suggestedForRetiring.length === 1 ? 'Retire it' : 'Retire them'}
           </button>
         </form>
@@ -285,8 +295,8 @@ function TagSettings({ view, status }: { view: LogbookView; status: string }) {
             if (tagsInCategory.length === 0) return null
             return (
               <div key={category}>
-                <h3 className="text-meta font-normal text-ink-soft">{tagCategoryLabels[category]}</h3>
-                <ul className="mt-1">
+                <h3 className="font-ledger text-meta font-semibold text-ink-soft">{tagCategoryLabels[category]}</h3>
+                <ul className="mt-2 divide-y divide-line border-t border-line">
                   {tagsInCategory.map((tag) => (
                     <TagRow key={tag.id} tag={tag} jumpCount={jumpsPerTag.get(tag.id) ?? 0} />
                   ))}
@@ -299,8 +309,8 @@ function TagSettings({ view, status }: { view: LogbookView; status: string }) {
 
       {retiredTags.length > 0 ? (
         <div className="mt-8 max-w-[44rem]">
-          <h3 className="text-meta font-normal text-ink-soft">Retired, so hidden from the jump form</h3>
-          <ul className="mt-1">
+          <h3 className="font-ledger text-meta font-semibold text-ink-soft">Retired, so hidden from the jump form</h3>
+          <ul className="mt-2 divide-y divide-line border-t border-line">
             {retiredTags.map((tag) => (
               <TagRow key={tag.id} tag={tag} jumpCount={jumpsPerTag.get(tag.id) ?? 0} />
             ))}
@@ -310,11 +320,11 @@ function TagSettings({ view, status }: { view: LogbookView; status: string }) {
 
       <form action={createTagAction} className="mt-8 grid max-w-[44rem] gap-3 sm:grid-cols-[minmax(0,1fr)_11rem_auto] sm:items-end">
         <label>
-          <span className="mb-1.5 block text-meta text-ink-soft">New tag</span>
+          <span className="mb-1.5 block text-meta font-semibold text-ink-soft">New tag</span>
           <input type="text" name="name" required maxLength={40} placeholder="4-way" autoComplete="off" />
         </label>
         <label>
-          <span className="mb-1.5 block text-meta text-ink-soft">Kind</span>
+          <span className="mb-1.5 block text-meta font-semibold text-ink-soft">Kind</span>
           <select name="category" defaultValue="custom">
             {tagCategories.map((category) => (
               <option key={category} value={category}>
@@ -323,7 +333,7 @@ function TagSettings({ view, status }: { view: LogbookView; status: string }) {
             ))}
           </select>
         </label>
-        <button type="submit" className="min-h-[3.25rem] rounded-control bg-ink px-6 font-bold text-paper hover:bg-ink-soft">
+        <button type="submit" className="min-h-[3.125rem] rounded-control bg-ink px-6 font-semibold text-paper transition-colors hover:bg-ink-soft">
           Add tag
         </button>
       </form>
@@ -331,37 +341,37 @@ function TagSettings({ view, status }: { view: LogbookView; status: string }) {
   )
 }
 
-// editing sits behind a plain <details>, so renaming, retiring & deleting work before any JavaScript loads
 function TagRow({ tag, jumpCount }: { tag: Tag; jumpCount: number }) {
   const isRetired = tag.retiredAt !== null
   return (
     <li>
       <details className="group">
-        <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-4 rounded-control px-2 hover:bg-haze [&::-webkit-details-marker]:hidden">
+        <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-4 px-2 hover:bg-haze [&::-webkit-details-marker]:hidden">
           <span>
-            <span className={`font-bold ${isRetired ? 'text-ink-soft' : ''}`}>{tag.name}</span> <span className="text-meta text-ink-soft">{pluralise(jumpCount, 'jump')}</span>
+            <span className={`font-semibold ${isRetired ? 'text-ink-soft' : 'text-ink'}`}>{tag.name}</span>{' '}
+            <span className="font-ledger text-meta text-ink-soft">· {pluralise(jumpCount, 'jump')}</span>
           </span>
-          <span className="text-meta font-bold text-ink-soft underline decoration-2 underline-offset-4 group-open:no-underline">
+          <span className="text-meta font-semibold text-ink-soft underline decoration-line underline-offset-4 group-open:no-underline">
             <span className="group-open:hidden">Edit</span>
             <span className="hidden group-open:inline">Close</span>
           </span>
         </summary>
-        <div className="mt-1 mb-3 flex flex-col gap-3 rounded-panel bg-haze p-4 [&_input]:bg-paper">
+        <div className="mb-3 flex flex-col gap-3 rounded-panel border border-line bg-haze p-4">
           <form action={renameTagAction.bind(null, tag.id)} className="flex gap-2">
             <input type="text" name="name" defaultValue={tag.name} required maxLength={40} aria-label={`New name for ${tag.name}`} autoComplete="off" />
-            <button type="submit" className="min-h-[3.25rem] shrink-0 rounded-control bg-ink px-5 font-bold text-paper hover:bg-ink-soft">
+            <button type="submit" className="min-h-[3.125rem] shrink-0 rounded-control bg-ink px-5 font-semibold text-paper transition-colors hover:bg-ink-soft">
               Rename
             </button>
           </form>
           <div className="flex flex-wrap gap-2">
             <form action={setTagRetiredAction.bind(null, tag.id, !isRetired)}>
-              <button type="submit" className="min-h-[3.25rem] rounded-control bg-paper px-5 font-bold hover:bg-haze-strong">
+              <button type="submit" className="min-h-11 rounded-control border border-line bg-paper px-5 font-semibold text-ink transition-colors hover:border-ink">
                 {isRetired ? 'Bring back' : 'Retire'}
               </button>
             </form>
             <form action={deleteTagAction.bind(null, tag.id)}>
-              <button type="submit" className="min-h-[3.25rem] rounded-control bg-warn-soft px-5 font-bold text-warn">
-                {jumpCount > 0 ? `Delete & take off ${pluralise(jumpCount, 'jump')}` : 'Delete'}
+              <button type="submit" className="min-h-11 rounded-control border border-warn/35 bg-warn-soft px-5 font-semibold text-warn">
+                {jumpCount > 0 ? `Delete and take off ${pluralise(jumpCount, 'jump')}` : 'Delete'}
               </button>
             </form>
           </div>

@@ -18,7 +18,6 @@ import { type LogbookView, lastJumpDateByDiscipline, loadLogbook, totalJumpCount
 export const metadata: Metadata = { title: 'Stats' }
 
 const statsSettings = {
-  // licence jump counts, drawn on the cumulative line when they're behind you or within reach
   licenceJumpCounts: [
     { jumps: 50, licence: 'B' },
     { jumps: 200, licence: 'C' },
@@ -36,7 +35,6 @@ function licenceMarker(totalJumps: number): { jumps: number; label: string } | u
   return passed ? { jumps: passed.jumps, label: `${passed.jumps} jumps, the ${passed.licence} licence count` } : undefined
 }
 
-/** Runs of consecutive jumps on the same canopy size, e.g. "210 ft²: jumps 41 to 55". */
 function canopyHistory(jumps: readonly Jump[]): Array<{ size: number; firstJump: number; lastJump: number }> {
   const runs: Array<{ size: number; firstJump: number; lastJump: number }> = []
   for (const jump of jumps) {
@@ -84,16 +82,16 @@ export default async function StatsPage({ searchParams }: { searchParams: Search
 
 function RangeFilter({ from, to, isFiltered }: { from: string; to: string; isFiltered: boolean }) {
   return (
-    <form method="get" className="mt-8 flex flex-wrap items-end gap-4 [&_input]:w-auto">
+    <form method="get" className="mt-6 flex flex-wrap items-end gap-4 border-b border-line pb-6 [&_input]:w-auto">
       <label>
-        <span className="mb-1.5 block text-meta text-ink-soft">From</span>
+        <span className="mb-1.5 block text-meta font-semibold text-ink-soft">From</span>
         <input type="date" name="from" defaultValue={from} />
       </label>
       <label>
-        <span className="mb-1.5 block text-meta text-ink-soft">To</span>
+        <span className="mb-1.5 block text-meta font-semibold text-ink-soft">To</span>
         <input type="date" name="to" defaultValue={to} />
       </label>
-      <button type="submit" className="min-h-[3.25rem] rounded-control bg-ink px-6 font-bold text-paper hover:bg-ink-soft">
+      <button type="submit" className="min-h-[3.125rem] rounded-control bg-ink px-5 font-semibold text-paper transition-colors hover:bg-ink-soft">
         Update
       </button>
       {isFiltered ? <TextLink href="/stats">All time</TextLink> : null}
@@ -156,13 +154,13 @@ function StatsBody({ view, jumps, isFiltered, endDate }: { view: LogbookView; ju
             ]}
           />
         </Section>
-        <Section title="Since your last jump in each discipline" description="A nudge, not a rule: discipline currency is down to you & your DZ.">
+        <Section title="Since your last jump in each discipline" description="A nudge, not a rule: discipline currency is down to you and your DZ.">
           {disciplines.length > 0 ? (
-            <ul className="flex flex-col gap-3">
+            <ul className="divide-y divide-line border-t border-line">
               {disciplines.map((entry) => (
-                <li key={entry.discipline} className="flex items-baseline justify-between gap-4">
-                  <span className="font-bold">{entry.discipline}</span>
-                  <span className="text-ink-soft">{formatDaysAgo(entry.daysSince)}</span>
+                <li key={entry.discipline} className="flex items-baseline justify-between gap-4 py-3">
+                  <span className="font-semibold text-ink">{entry.discipline}</span>
+                  <span className="font-ledger text-meta text-ink-soft">{formatDaysAgo(entry.daysSince)}</span>
                 </li>
               ))}
             </ul>
@@ -182,17 +180,19 @@ function StatsBody({ view, jumps, isFiltered, endDate }: { view: LogbookView; ju
       </div>
 
       <Section title="Canopy sizes" description="Each run of jumps on the same size, so downsizing is easy to see.">
-        <ol className="flex flex-col gap-2">
+        <ol className="max-w-[32rem] divide-y divide-line border-t border-line">
           {canopyHistory(jumps).map((run) => (
-            <li key={`${run.size}-${run.firstJump}`} className="flex items-baseline gap-4">
-              <span className="w-24 font-bold">{run.size} ft²</span>
-              <span className="text-ink-soft">{run.firstJump === run.lastJump ? `jump ${run.firstJump}` : `jumps ${run.firstJump} to ${run.lastJump}`}</span>
+            <li key={`${run.size}-${run.firstJump}`} className="flex items-baseline justify-between gap-4 py-2.5">
+              <span className="font-ledger font-semibold text-ink">{run.size} ft²</span>
+              <span className="font-ledger text-meta text-ink-soft">
+                {run.firstJump === run.lastJump ? `jump ${run.firstJump}` : `jumps ${run.firstJump} to ${run.lastJump}`}
+              </span>
             </li>
           ))}
         </ol>
       </Section>
 
-      <p className="mt-16">
+      <p className="mt-14">
         <TextLink href="/wrapped">See your year in review</TextLink>
       </p>
     </>

@@ -1,10 +1,11 @@
+import { ArrowLeft } from 'lucide-react'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { updateJumpAction } from '~/app/(app)/jumps/actions'
 import { JumpForm } from '~/components/JumpForm'
 import { PageHeader, TextLink } from '~/components/Primitives'
 import { toJumpFormValues } from '~/lib/jump-form'
-import { equipmentOption, licenceForRules, loadLogbook } from '~/lib/logbook-view'
+import { equipmentOption, licenceHistoryFor, loadLogbook } from '~/lib/logbook-view'
 
 type EditJumpPageProps = { params: Promise<{ id: string }> }
 
@@ -22,8 +23,11 @@ export default async function EditJumpPage({ params }: EditJumpPageProps) {
 
   return (
     <>
-      <div className="pt-8 md:pt-12">
-        <TextLink href={`/jumps/${jump.id}`}>Jump {jump.jumpNumber}</TextLink>
+      <div className="pt-8 md:pt-10">
+        <TextLink href={`/jumps/${jump.id}`} className="inline-flex items-center gap-1.5 text-meta">
+          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+          Jump {jump.jumpNumber}
+        </TextLink>
       </div>
       <PageHeader title={`Edit jump ${jump.jumpNumber}`} lede="Handwritten logbooks have mistakes too. Changes replace what's saved." />
       <JumpForm
@@ -37,7 +41,7 @@ export default async function EditJumpPage({ params }: EditJumpPageProps) {
         initialTagIds={[...tagIdsOnThisJump]}
         equipment={view.equipment.filter((item) => item.retiredAt === null || equipmentIdsOnThisJump.has(item.id)).map(equipmentOption)}
         initialEquipmentIds={[...equipmentIdsOnThisJump]}
-        licence={licenceForRules(view)}
+        licenceHistory={licenceHistoryFor(view)}
         prefilledFromJumpNumber={null}
       />
     </>

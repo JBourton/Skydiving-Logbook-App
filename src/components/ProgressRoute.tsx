@@ -1,8 +1,5 @@
 import type { ProgressionTarget, Requirement } from '~/domain/progression'
 
-// the licence ladder drawn like a flight plan on a glass cockpit: a magenta line through each
-// waypoint, solid behind you & dashed ahead. Magenta is used for nothing else in the app.
-
 export function ProgressRoute({ route }: { route: readonly ProgressionTarget[] }) {
   const nextTargetIndex = route.findIndex((target) => !target.achieved)
 
@@ -24,11 +21,11 @@ export function ProgressRoute({ route }: { route: readonly ProgressionTarget[] }
             ) : null}
             <Waypoint state={isBehind ? 'behind' : isNext ? 'next' : 'ahead'} />
             <div>
-              <h3 className={`text-title ${isNext ? 'text-route' : ''}`}>
+              <h3 className={`font-serif text-title font-semibold ${isNext ? 'text-route' : 'text-ink'}`}>
                 {target.name}
                 <span className="sr-only">{isBehind ? ', held' : isNext ? ', next' : ''}</span>
               </h3>
-              {isBehind ? <p className="text-meta text-ink-soft">Held</p> : <RequirementList requirements={target.requirements} />}
+              {isBehind ? <p className="font-ledger text-meta text-ink-soft">Held</p> : <RequirementList requirements={target.requirements} />}
             </div>
           </li>
         )
@@ -45,19 +42,19 @@ function Waypoint({ state }: { state: 'behind' | 'next' | 'ahead' }) {
   }
   return (
     <span aria-hidden="true" className="relative z-10 mt-1 flex h-8 w-8 items-center justify-center">
-      <span className={`h-5 w-5 rotate-45 rounded-[4px] border-[3px] ${ringStyles[state]}`} />
+      <span className={`h-5 w-5 rotate-45 rounded-[3px] border-[2.5px] ${ringStyles[state]}`} />
     </span>
   )
 }
 
 export function RequirementList({ requirements }: { requirements: readonly Requirement[] }) {
   return (
-    <ul className="mt-3 flex flex-col gap-2.5">
+    <ul className="mt-3 flex flex-col gap-3">
       {requirements.map((requirement) => (
         <li key={requirement.label} className="grid grid-cols-[1.5rem_1fr] items-start gap-x-2">
           <RequirementMark met={requirement.met} />
           <div>
-            <p className={requirement.met === true ? 'text-ink-soft' : 'font-bold'}>{requirement.label}</p>
+            <p className={requirement.met === true ? 'text-ink-soft' : 'font-semibold text-ink'}>{requirement.label}</p>
             {requirement.target !== undefined && requirement.met === false ? (
               <JumpCountProgress current={requirement.current ?? 0} target={requirement.target} />
             ) : null}
@@ -72,27 +69,26 @@ export function RequirementList({ requirements }: { requirements: readonly Requi
 function JumpCountProgress({ current, target }: { current: number; target: number }) {
   return (
     <div className="mt-1.5 max-w-80">
-      <div className="h-1.5 rounded-full bg-route-soft">
-        <div className="h-1.5 rounded-full bg-route" style={{ width: `${(current / target) * 100}%` }} />
+      <div className="h-1.5 bg-route-soft">
+        <div className="h-1.5 bg-route" style={{ width: `${Math.min(100, (current / target) * 100)}%` }} />
       </div>
-      <p className="mt-1 text-meta text-ink-soft">
+      <p className="mt-1 font-ledger text-meta text-ink-soft">
         {current} of {target}
       </p>
     </div>
   )
 }
 
-/** A tick for done, an open ring for not yet, a dashed ring for "can't tell from the logbook". */
 export function RequirementMark({ met }: { met: boolean | null }) {
   return (
     <svg width={20} height={20} viewBox="0 0 20 20" className="mt-0.5" role="img" aria-label={met === true ? 'Done' : met === false ? 'Not yet' : 'Not recorded'}>
       {met === true ? (
         <>
-          <circle cx={10} cy={10} r={9} className="fill-ink" />
-          <path d="M5.5 10.5l3 3 6-6.5" fill="none" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" className="stroke-paper" />
+          <circle cx={10} cy={10} r={8.5} className="fill-ink" />
+          <path d="M5.75 10.25l2.75 2.75 5.75-6" fill="none" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="stroke-paper" />
         </>
       ) : (
-        <circle cx={10} cy={10} r={8} fill="none" strokeWidth={2} strokeDasharray={met === null ? '3 3' : undefined} className="stroke-ink-soft" />
+        <circle cx={10} cy={10} r={8} fill="none" strokeWidth={1.75} strokeDasharray={met === null ? '3 3' : undefined} className="stroke-ink-soft" />
       )}
     </svg>
   )

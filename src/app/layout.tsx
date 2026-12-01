@@ -1,39 +1,73 @@
 import type { Metadata, Viewport } from 'next'
-import { B612 } from 'next/font/google'
+import { Fraunces, IBM_Plex_Mono, Plus_Jakarta_Sans } from 'next/font/google'
 import { cookies } from 'next/headers'
 import type { ReactNode } from 'react'
+import { OfflineIndicator } from '~/components/PWAInstall'
 import './globals.css'
 
-// next/font downloads B612 at build time & serves it from our own domain, so there's no request
-// to Google from the browser & no layout shift while it loads
-const cockpitTypeface = B612({
-  weight: ['400', '700'],
+const editorialSerif = Fraunces({
+  weight: ['400', '600', '700'],
   style: ['normal', 'italic'],
   subsets: ['latin'],
-  variable: '--font-b612',
+  variable: '--font-fraunces',
+  display: 'swap',
+})
+
+const paperSans = Plus_Jakarta_Sans({
+  weight: ['400', '500', '600', '700'],
+  subsets: ['latin'],
+  variable: '--font-jakarta',
+  display: 'swap',
+})
+
+const ledgerMono = IBM_Plex_Mono({
+  weight: ['400', '500', '600'],
+  subsets: ['latin'],
+  variable: '--font-plex-mono',
   display: 'swap',
 })
 
 export const metadata: Metadata = {
-  title: { default: 'Skydive log', template: '%s – Skydive log' },
-  description: 'A private digital skydiving logbook.',
+  title: { default: 'Skydive Log', template: '%s – Skydive Log' },
+  description: 'A private digital skydiving logbook crafted like a ruled paper ledger.',
   robots: { index: false, follow: false },
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'default',
+    title: 'Skydive Log',
+  },
+  icons: {
+    icon: [
+      { url: '/icon.svg', type: 'image/svg+xml' },
+      { url: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' },
+    ],
+    apple: [{ url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
+  },
 }
 
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
-  themeColor: '#ffffff',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#FCFBF8' },
+    { media: '(prefers-color-scheme: dark)', color: '#0E1116' },
+  ],
 }
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
-  // reading the cookie on the server means the right theme is in the very 1st paint, no flash
   const theme = (await cookies()).get('theme')?.value === 'dark' ? 'dark' : 'light'
 
   return (
-    <html lang="en-GB" data-theme={theme} className={cockpitTypeface.variable}>
-      <body>{children}</body>
+    <html
+      lang="en-GB"
+      data-theme={theme}
+      className={`${editorialSerif.variable} ${paperSans.variable} ${ledgerMono.variable}`}
+    >
+      <body>
+        {children}
+        <OfflineIndicator />
+      </body>
     </html>
   )
 }
