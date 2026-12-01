@@ -5,12 +5,12 @@ import Link from 'next/link'
 import { useActionState, useState, type ReactNode } from 'react'
 import { GearIcon } from '~/components/GearIcon'
 import { deployAltitudeWarning, minimumOpeningHeightFt } from '~/domain/deploy-altitude'
+import { type LicenceAward, licenceOn } from '~/domain/qualification'
 import type { EquipmentKind } from '~/domain/equipment'
 import { missingFields, type MissingJumpField } from '~/domain/jump-completeness'
 import { estimateFreefallSeconds } from '~/domain/logbook-insights'
-import type { LicenceLevel } from '~/domain/progression'
 import { type Tag, tagCategories } from '~/domain/tag'
-import { tagCategoryLabels } from '~/lib/format'
+import { tagCategoryLabels, todayIsoDate } from '~/lib/format'
 import { emptyJumpFormState, type JumpFormField, type JumpFormState, type JumpFormValues } from '~/lib/form-state'
 
 const formSettings = {
@@ -30,7 +30,8 @@ type JumpFormProps = {
   dropZones: ReadonlyArray<{ id: string; name: string; country: string }>
   aircraftSuggestions: readonly string[]
   prefilledFromJumpNumber: number | null
-  licence?: LicenceLevel
+  /** your dated licences, so the deploy warning uses the licence held on the jump's own date */
+  licenceHistory?: readonly LicenceAward[]
   tags: readonly TagOption[]
   initialTagIds: readonly string[]
   carriedOverTagNames?: readonly string[]
@@ -53,7 +54,7 @@ export function JumpForm({
   dropZones,
   aircraftSuggestions,
   prefilledFromJumpNumber,
-  licence = 'A',
+  licenceHistory = [],
   tags,
   initialTagIds,
   carriedOverTagNames = [],
@@ -71,6 +72,8 @@ export function JumpForm({
 
   const exitFt = toNumberOrNull(values.exitAltitudeFt)
   const deployFt = toNumberOrNull(values.deployAltitudeFt)
+  // the warning follows the licence held on the jump's own date, & a blank date means today's licence
+  const licence = licenceOn(licenceHistory, values.date || todayIsoDate())
   const deployWarning = deployAltitudeWarning(deployFt, licence)
   const estimatedDelay = exitFt !== null && deployFt !== null ? estimateFreefallSeconds(exitFt, deployFt) : null
   const stillMissing = missingFields({

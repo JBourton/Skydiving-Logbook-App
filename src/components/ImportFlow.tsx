@@ -5,7 +5,7 @@ import { useActionState, useState } from 'react'
 import { deployAltitudeWarning } from '~/domain/deploy-altitude'
 import { missingFields } from '~/domain/jump-completeness'
 import { estimateFreefallSeconds } from '~/domain/logbook-insights'
-import type { LicenceLevel } from '~/domain/progression'
+import { type LicenceAward, licenceOn } from '~/domain/qualification'
 import { emptyReviewSaveState, type JumpFormField, type JumpFormValues, type ReviewSaveState } from '~/lib/form-state'
 
 type ReviewDraft = { position: number; keep: boolean; values: JumpFormValues }
@@ -16,7 +16,7 @@ type ImportFlowProps = {
   canReadPages: boolean
   dropZones: ReadonlyArray<{ id: string; name: string }>
   action: (state: ReviewSaveState, formData: FormData) => Promise<ReviewSaveState>
-  licence: LicenceLevel
+  licenceHistory: readonly LicenceAward[]
 }
 
 function numberOrNull(value: string): number | null {
@@ -31,7 +31,7 @@ function likelyMisreadDeploy(deployFt: number | null): number | null {
 
 type Check = { tone: 'warn' | 'caution'; message: string; fix?: { label: string; field: JumpFormField; value: string } }
 
-function checksFor(draft: ReviewDraft, previousNumber: number | null, licence: LicenceLevel): Check[] {
+function checksFor(draft: ReviewDraft, previousNumber: number | null, licenceHistory: readonly LicenceAward[]): Check[] {
   const { values } = draft
   const checks: Check[] = []
   const exitFt = numberOrNull(values.exitAltitudeFt)
@@ -42,7 +42,8 @@ function checksFor(draft: ReviewDraft, previousNumber: number | null, licence: L
     checks.push({ tone: 'caution', message: "Couldn't read the jump number", fix: suggestion })
   }
   const misread = likelyMisreadDeploy(deployFt)
-  const warning = deployAltitudeWarning(deployFt, licence)
+  // judged by the licence held on the draft's own date, & a draft without a date gets the strictest rules
+  const warning = deployAltitudeWarning(deployFt, licenceOn(licenceHistory, values.date))
   if (warning) {
     checks.push({ tone: 'warn', message: warning, fix: misread ? { label: `Change to ${misread.toLocaleString('en-GB')} ft`, field: 'deployAltitudeFt', value: String(misread) } : undefined })
   }
@@ -54,7 +55,7 @@ function checksFor(draft: ReviewDraft, previousNumber: number | null, licence: L
   return checks
 }
 
-export function ImportFlow({ initialDrafts, pageLabel, canReadPages, dropZones, action, licence }: ImportFlowProps) {
+export function ImportFlow({ initialDrafts, pageLabel, canReadPages, dropZones, action, licenceHistory }: ImportFlowProps) {
   const [state, formAction, isSaving] = useActionState(action, emptyReviewSaveState)
   const [drafts, setDrafts] = useState<ReviewDraft[]>(initialDrafts.map((values, position) => ({ position, keep: true, values })))
   const [chosenPhotos, setChosenPhotos] = useState<string[]>([])
@@ -100,7 +101,7 @@ export function ImportFlow({ initialDrafts, pageLabel, canReadPages, dropZones, 
               <DraftReview
                 key={draft.position}
                 draft={draft}
-                checks={checksFor(draft, numberOrNull(drafts[index - 1]?.values.jumpNumber ?? ''), licence)}
+                checks={checksFor(draft, numberOrNull(drafts[index - 1]?.values.jumpNumber ?? ''), licenceHistory)}
                 errors={state.errorsByDraft[draft.position] ?? {}}
                 dropZones={dropZones}
                 onChange={(change) => updateDraft(draft.position, change)}

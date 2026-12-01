@@ -8,7 +8,7 @@ import type { JumpListRow } from '~/lib/logbook-view'
 // Paper logbook column layout: profile bar, jump number (inside the crimson margin), date, drop zone, aircraft, exit, deploy, delay, canopy
 const ledgerColumns = '@4xl:grid-cols-[12px_4.25rem_7.75rem_minmax(9rem,1fr)_7.5rem_5.75rem_5.75rem_4.25rem_4.25rem]'
 
-export function JumpList({ rows, highlightJumpNumber, minimumOpeningFt }: { rows: readonly JumpListRow[]; highlightJumpNumber?: number; minimumOpeningFt?: number }) {
+export function JumpList({ rows, highlightJumpNumber }: { rows: readonly JumpListRow[]; highlightJumpNumber?: number }) {
   return (
     <div className="@container border-t border-line">
       <div
@@ -27,14 +27,14 @@ export function JumpList({ rows, highlightJumpNumber, minimumOpeningFt }: { rows
       </div>
       <ol aria-label="Jumps, newest first" className="divide-y divide-line">
         {rows.map((row) => (
-          <JumpListItem key={row.jump.id} row={row} isHighlighted={row.jump.jumpNumber === highlightJumpNumber} minimumOpeningFt={minimumOpeningFt} />
+          <JumpListItem key={row.jump.id} row={row} isHighlighted={row.jump.jumpNumber === highlightJumpNumber} />
         ))}
       </ol>
     </div>
   )
 }
 
-function JumpListItem({ row, isHighlighted, minimumOpeningFt }: { row: JumpListRow; isHighlighted: boolean; minimumOpeningFt?: number }) {
+function JumpListItem({ row, isHighlighted }: { row: JumpListRow; isHighlighted: boolean }) {
   const { jump } = row
   const isIncomplete = missingFields(jump).length > 0
 
@@ -46,7 +46,7 @@ function JumpListItem({ row, isHighlighted, minimumOpeningFt }: { row: JumpListR
           isHighlighted ? 'just-saved' : ''
         }`}
       >
-        <JumpProfile exitAltitudeFt={jump.exitAltitudeFt} deployAltitudeFt={jump.deployAltitudeFt} minimumOpeningFt={minimumOpeningFt} />
+        <JumpProfile exitAltitudeFt={jump.exitAltitudeFt} deployAltitudeFt={jump.deployAltitudeFt} minimumOpeningFt={row.minimumOpeningFt} />
 
         <div className="min-w-0 @4xl:contents">
           <p className="flex items-baseline gap-3 @4xl:contents">

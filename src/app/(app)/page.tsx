@@ -12,7 +12,7 @@ import { jumpsOnThisDay, jumpsPerDay, lastJumpDate, personalBests, rollingTotals
 import { licenceRoute } from '~/domain/progression'
 import { recordedLicence } from '~/domain/qualification'
 import { equipmentKindLabels, formatDate, formatDaysAgo, formatDuration, formatFeet, formatLongDate, pluralise } from '~/lib/format'
-import { equipmentUsage, type LogbookView, lastJumpDateByDiscipline, licenceForRules, loadLogbook, minimumOpeningFtFor, progressionSnapshotFor, totalJumpCount } from '~/lib/logbook-view'
+import { equipmentUsage, type LogbookView, lastJumpDateByDiscipline, licenceForRules, loadLogbook, minimumOpeningFtOn, progressionSnapshotFor, totalJumpCount } from '~/lib/logbook-view'
 import { getServices } from '~/lib/services'
 
 const todaySettings = {
@@ -75,7 +75,7 @@ function Dashboard({ view }: { view: LogbookView }) {
             <CurrencySummary view={view} />
           </Section>
           <Section title="Recent jumps" action={<TextLink href="/jumps">Full logbook</TextLink>}>
-            <JumpList rows={view.rowsNewestFirst(view.jumps).slice(0, todaySettings.recentJumps)} minimumOpeningFt={minimumOpeningFtFor(view)} />
+            <JumpList rows={view.rowsNewestFirst(view.jumps).slice(0, todaySettings.recentJumps)} />
           </Section>
           <Section title="The last 12 months" description="Each square is a day. The darker the ink, the more jumps.">
             <ActivityHeatmap jumpsPerDay={jumpsPerDay(view.jumps)} endDate={view.today} />
@@ -150,7 +150,7 @@ function Skyline({ view }: { view: LogbookView }) {
       <div className="flex h-28 items-end gap-[7px] border-b border-line pb-1">
         {recentJumps.map((jump, index) => (
           <div key={jump.id} className={index < hiddenOnPhones ? 'hidden sm:block' : ''}>
-            <JumpProfile exitAltitudeFt={jump.exitAltitudeFt} deployAltitudeFt={jump.deployAltitudeFt} height={108} label={`Jump ${jump.jumpNumber}`} minimumOpeningFt={minimumOpeningFtFor(view)} />
+            <JumpProfile exitAltitudeFt={jump.exitAltitudeFt} deployAltitudeFt={jump.deployAltitudeFt} height={108} label={`Jump ${jump.jumpNumber}`} minimumOpeningFt={minimumOpeningFtOn(view, jump.date)} />
           </div>
         ))}
       </div>

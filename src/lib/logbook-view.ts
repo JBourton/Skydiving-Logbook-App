@@ -4,7 +4,7 @@ import type { DropZone } from '~/domain/drop-zone'
 import { type EquipmentItem, equipmentName } from '~/domain/equipment'
 import type { Jump } from '~/domain/jump'
 import type { LicenceLevel, ProgressionSnapshot } from '~/domain/progression'
-import { currentLicence, gradesHeld, type Qualification, recordedLicence, type SignOff } from '~/domain/qualification'
+import { currentLicence, gradesHeld, type LicenceAward, licenceOn, type Qualification, recordedLicence, type SignOff } from '~/domain/qualification'
 import type { Tag } from '~/domain/tag'
 import { getCurrentUserId } from '~/lib/current-user'
 import type { PreviewOnlyData } from '~/lib/demo-data'
@@ -14,7 +14,13 @@ import { getPreviewOnlyData, getServices, isDemoMode } from '~/lib/services'
 // every page starts by loading the same slice of the logbook, so I do it once here rather than
 // repeating the userId + repository + lookup dance in 15 route files
 
-export type JumpListRow = { jump: Jump; dropZoneName: string | null; tagNames: string[] }
+export type JumpListRow = {
+  jump: Jump
+  dropZoneName: string | null
+  tagNames: string[]
+  /** the height the canopy had to be open by on this jump, from the licence held on its date */
+  minimumOpeningFt: number
+}
 
 export type LogbookView = {
   userId: string
@@ -78,7 +84,7 @@ export async function loadLogbook(): Promise<LogbookView> {
     rowsNewestFirst: (selectedJumps) =>
       [...selectedJumps]
         .sort((a, b) => b.jumpNumber - a.jumpNumber)
-        .map((jump) => ({ jump, dropZoneName: dropZoneName(jump.dropZoneId), tagNames: tagNamesFor(jump.id) })),
+        .map((jump) => ({ jump, dropZoneName: dropZoneName(jump.dropZoneId), tagNames: tagNamesFor(jump.id), minimumOpeningFt: minimumOpeningHeightFt[licenceOn(qualifications, jump.date)] })),
   }
 }
 
@@ -100,9 +106,8 @@ export function progressionSnapshotFor(view: LogbookView): ProgressionSnapshot {
 }
 
 /**
- * The licence currency & opening heights are judged by. Nothing recorded means student, the strictest
- * rules (ADR 0003). It's 1 licence for the whole logbook for now: judging each jump by the licence held
- * on its date, with licenceOn(), is a later change on the roadmap.
+ * The licence currency is judged by, which is the one held today. Nothing recorded means student, the
+ * strictest rules (ADR 0003). Opening heights are judged jump by jump instead, by licenceOnDate().
  */
 export function licenceForRules(view: LogbookView): LicenceLevel {
   return currentLicence(view.qualifications)
@@ -116,8 +121,19 @@ export function signedOnJumpText(view: LogbookView, jumpId: string | null): stri
   return jump ? `jump ${jump.jumpNumber}` : 'a jump since archived'
 }
 
-export function minimumOpeningFtFor(view: LogbookView): number {
-  return minimumOpeningHeightFt[licenceForRules(view)]
+/** The licence held on a given day, so each jump is judged by the rules that applied to it (ADR 0003). */
+export function licenceOnDate(view: LogbookView, date: string): LicenceLevel {
+  return licenceOn(view.qualifications, date)
+}
+
+/** The height the canopy had to be open by on a given day. */
+export function minimumOpeningFtOn(view: LogbookView, date: string): number {
+  return minimumOpeningHeightFt[licenceOnDate(view, date)]
+}
+
+/** Just the dated licence rows, plain enough to hand to a client component that judges jumps as you type. */
+export function licenceHistoryFor(view: LogbookView): LicenceAward[] {
+  return view.qualifications.filter((qualification) => qualification.kind === 'licence').map(({ kind, code, awardedOn }) => ({ kind, code, awardedOn }))
 }
 
 /** The date each tag was last used on an active jump, for spotting tags you've moved past. */

@@ -54,6 +54,9 @@ export type NewSignOff = {
 
 type HeldQualification = Pick<Qualification, 'kind' | 'code'>
 
+/** Just enough of a licence row to say which licence was held on a day, & plain enough to hand to a client component. */
+export type LicenceAward = Pick<Qualification, 'kind' | 'code' | 'awardedOn'>
+
 function licencesHeld(qualifications: readonly HeldQualification[]): LicenceLevel[] {
   return qualifications
     .filter((qualification) => qualification.kind === 'licence')
@@ -79,7 +82,7 @@ export function currentLicence(qualifications: readonly HeldQualification[]): Li
  * The licence held on a given day, so an old jump can be judged by the rules that applied to it
  * instead of today's. Before your 1st licence you were a student, which is what an early date gets.
  */
-export function licenceOn(qualifications: readonly Pick<Qualification, 'kind' | 'code' | 'awardedOn'>[], date: string): LicenceLevel {
+export function licenceOn(qualifications: readonly LicenceAward[], date: string): LicenceLevel {
   return highestLicence(licencesHeld(qualifications.filter((qualification) => qualification.awardedOn <= date))) ?? 'student'
 }
 

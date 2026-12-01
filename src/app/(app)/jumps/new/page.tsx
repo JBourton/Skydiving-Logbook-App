@@ -5,7 +5,7 @@ import { PageHeader } from '~/components/Primitives'
 import { equipmentToCarryOver } from '~/domain/equipment'
 import { tagsToCarryOver } from '~/domain/tag-rules'
 import { toJumpFormValues } from '~/lib/jump-form'
-import { equipmentOption, licenceForRules, loadLogbook } from '~/lib/logbook-view'
+import { equipmentOption, licenceHistoryFor, loadLogbook } from '~/lib/logbook-view'
 import { getServices } from '~/lib/services'
 
 export const metadata: Metadata = { title: 'Log a jump' }
@@ -46,7 +46,7 @@ export default async function NewJumpPage() {
         equipment={view.equipment.filter((item) => item.retiredAt === null).map(equipmentOption)}
         initialEquipmentIds={carriedOverEquipment.map((item) => item.id)}
         carriedOverEquipmentNames={carriedOverEquipment.map((item) => equipmentOption(item).name)}
-        licence={licenceForRules(view)}
+        licenceHistory={licenceHistoryFor(view)}
         prefilledFromJumpNumber={lastJump?.jumpNumber ?? null}
       />
     </>

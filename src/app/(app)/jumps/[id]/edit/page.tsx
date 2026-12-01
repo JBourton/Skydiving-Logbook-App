@@ -5,7 +5,7 @@ import { updateJumpAction } from '~/app/(app)/jumps/actions'
 import { JumpForm } from '~/components/JumpForm'
 import { PageHeader, TextLink } from '~/components/Primitives'
 import { toJumpFormValues } from '~/lib/jump-form'
-import { equipmentOption, licenceForRules, loadLogbook } from '~/lib/logbook-view'
+import { equipmentOption, licenceHistoryFor, loadLogbook } from '~/lib/logbook-view'
 
 type EditJumpPageProps = { params: Promise<{ id: string }> }
 
@@ -41,7 +41,7 @@ export default async function EditJumpPage({ params }: EditJumpPageProps) {
         initialTagIds={[...tagIdsOnThisJump]}
         equipment={view.equipment.filter((item) => item.retiredAt === null || equipmentIdsOnThisJump.has(item.id)).map(equipmentOption)}
         initialEquipmentIds={[...equipmentIdsOnThisJump]}
-        licence={licenceForRules(view)}
+        licenceHistory={licenceHistoryFor(view)}
         prefilledFromJumpNumber={null}
       />
     </>

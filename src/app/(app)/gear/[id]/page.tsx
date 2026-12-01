@@ -8,7 +8,7 @@ import { JumpList } from '~/components/JumpList'
 import { PageHeader, Readout, Section, TextLink } from '~/components/Primitives'
 import { equipmentName } from '~/domain/equipment'
 import { equipmentKindLabels, formatDate, pluralise } from '~/lib/format'
-import { equipmentUsage, loadLogbook, minimumOpeningFtFor } from '~/lib/logbook-view'
+import { equipmentUsage, loadLogbook } from '~/lib/logbook-view'
 
 type GearItemPageProps = {
   params: Promise<{ id: string }>
@@ -98,7 +98,7 @@ export default async function GearItemPage({ params, searchParams }: GearItemPag
 
       <Section title="Jumps it's been on">
         {jumpsWithItem.length > 0 ? (
-          <JumpList rows={view.rowsNewestFirst(jumpsWithItem)} minimumOpeningFt={minimumOpeningFtFor(view)} />
+          <JumpList rows={view.rowsNewestFirst(jumpsWithItem)} />
         ) : (
           <p className="text-ink-soft">None yet. Tick it in the jump form when you log your next jump.</p>
         )}

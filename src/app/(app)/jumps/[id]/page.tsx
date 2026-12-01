@@ -10,7 +10,7 @@ import { deployAltitudeWarning } from '~/domain/deploy-altitude'
 import { equipmentName } from '~/domain/equipment'
 import { missingFields } from '~/domain/jump-completeness'
 import { equipmentKindLabels, formatDuration, formatFeet, formatLongDate } from '~/lib/format'
-import { licenceForRules, loadLogbook, minimumOpeningFtFor } from '~/lib/logbook-view'
+import { licenceOnDate, loadLogbook, minimumOpeningFtOn } from '~/lib/logbook-view'
 
 type JumpPageProps = { params: Promise<{ id: string }> }
 
@@ -33,7 +33,7 @@ export default async function JumpPage({ params }: JumpPageProps) {
   const previousJump = view.jumps[position - 1]
   const nextJump = view.jumps[position + 1]
   const dropZone = view.dropZones.find((candidate) => candidate.id === jump.dropZoneId)
-  const deployWarning = deployAltitudeWarning(jump.deployAltitudeFt, licenceForRules(view))
+  const deployWarning = deployAltitudeWarning(jump.deployAltitudeFt, licenceOnDate(view, jump.date))
   const missing = missingFields(jump)
   const partners = view.previewOnly.partnersByJumpId.get(jump.id) ?? []
   const gearUsed = view.equipmentByJump.get(jump.id) ?? []
@@ -75,7 +75,7 @@ export default async function JumpPage({ params }: JumpPageProps) {
             exitAltitudeFt={jump.exitAltitudeFt}
             deployAltitudeFt={jump.deployAltitudeFt}
             delayLabel={jump.delaySeconds === null ? null : formatDuration(jump.delaySeconds)}
-            minimumOpeningFt={minimumOpeningFtFor(view)}
+            minimumOpeningFt={minimumOpeningFtOn(view, jump.date)}
           />
         </div>
         <div className="max-w-[40rem]">
