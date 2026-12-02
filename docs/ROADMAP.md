@@ -14,9 +14,11 @@ This is the running list of what's left to build, gathered from the frontend rev
 
 ## Sign-in
 
-- [ ] Write ADR 0002 choosing between Auth.js v5 (still in beta) & Better Auth for Microsoft Entra ID
-- [ ] Implement sign-in, create the `users` row & add the starter tags on 1st sign-in, then replace `getCurrentUserId()`
-- [ ] Protect routes with `proxy.ts` (Next.js 16's renamed middleware) & the `AUTH_ALLOWED_USER_IDS` allowlist
+- [x] Write ADR 0002 choosing between Auth.js v5 (still in beta) & Better Auth for Microsoft Entra ID
+- [x] Implement sign-in, create the `users` row & add the starter tags on 1st sign-in, then replace `getCurrentUserId()`
+- [x] Protect routes with `proxy.ts` (Next.js 16's renamed middleware) & the `AUTH_ALLOWED_USER_IDS` allowlist
+- [ ] Register the app in Entra ID & set the 5 auth variables, then sign in for real — the flow above is built but has never run against a live tenant
+- [ ] Take `DATA_SOURCE=demo` off the Vercel deploy once sign-in works, so the real logbook can go online
 
 ## Scanning pages
 
