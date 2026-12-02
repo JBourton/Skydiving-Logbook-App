@@ -3,11 +3,11 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { DuplicateQualificationError, signedOnFrom } from '~/domain/qualification'
-import { missingStarterTags } from '~/domain/tag-rules'
 import { DuplicateTagNameError, type Tag } from '~/domain/tag'
 import { getCurrentUserId } from '~/lib/current-user'
 import { parseAwardForm } from '~/lib/progression-form'
 import { getServices } from '~/lib/services'
+import { addMissingStarterTags } from '~/lib/starter-tags'
 import { parseNewTag, parseTagName } from '~/lib/tag-form'
 
 // server actions for the tags & licence sections of /settings. Each finishes by sending you back to the section
@@ -19,19 +19,8 @@ function backToTags(status: string): never {
 }
 
 export async function addStarterTagsAction(): Promise<void> {
-  const userId = await getCurrentUserId()
-  const { tagRepository } = getServices()
-  let addedCount = 0
-
-  for (const starterTag of missingStarterTags(await tagRepository.listByUser(userId))) {
-    try {
-      await tagRepository.create(userId, starterTag)
-      addedCount += 1
-    } catch (addStarterTagError) {
-      // one of your own tags already has this name, so I leave yours be instead of adding a 2nd
-      if (!(addStarterTagError instanceof DuplicateTagNameError)) throw addStarterTagError
-    }
-  }
+  // shares addMissingStarterTags with first sign-in, so a new account & this button add the same set
+  const addedCount = await addMissingStarterTags(getServices().tagRepository, await getCurrentUserId())
   backToTags(`starter-added-${addedCount}`)
 }
 
