@@ -8,8 +8,8 @@ This is the running list of what's left to build, gathered from the frontend rev
 - [ ] Add a `logbook_pages` table for uploaded pages & make `jumps.ocr_source_id` a real foreign key
 - [ ] Add jump partners to the jump repository (the table already exists)
 - [ ] Save reviewed scans with 1 multi-row `INSERT` (a `createMany` method), so a review saves all or nothing
-- [ ] Seed the `drop_zones` catalogue with UK drop zones & their coordinates, & add a way to add a missing one
-- [ ] Recreate & commit the seed & smoke-test scripts, which never made it into the repo
+- [ ] Seed the `drop_zones` catalogue with UK drop zones & their coordinates; `pnpm db:add-drop-zone` adds them 1 at a time for now
+- [ ] Recreate & commit the remaining seed & smoke-test scripts; the migration, dev-user & drop-zone ones now live in `scripts/`
 - [ ] Replace each `getPreviewOnlyData()` field as its port lands, then delete the function
 
 ## Sign-in
