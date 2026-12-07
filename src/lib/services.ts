@@ -4,12 +4,14 @@ import { DrizzleEquipmentRepository } from '~/adapters/db/drizzle-equipment-repo
 import { DrizzleJumpRepository } from '~/adapters/db/drizzle-jump-repository'
 import { DrizzleProgressionRepository } from '~/adapters/db/drizzle-progression-repository'
 import { DrizzleTagRepository } from '~/adapters/db/drizzle-tag-repository'
+import { DrizzleUserRepository } from '~/adapters/db/drizzle-user-repository'
 import { InMemoryDropZoneRepository } from '~/adapters/memory/drop-zone-repository'
 import { InMemoryEquipmentRepository } from '~/adapters/memory/equipment-repository'
 import { InMemoryJumpRepository } from '~/adapters/memory/jump-repository'
 import { InMemoryProgressionRepository } from '~/adapters/memory/progression-repository'
 import { createInMemoryStore } from '~/adapters/memory/store'
 import { InMemoryTagRepository } from '~/adapters/memory/tag-repository'
+import { InMemoryUserRepository } from '~/adapters/memory/user-repository'
 import { buildDemoLogbook, emptyPreviewOnlyData, type PreviewOnlyData } from '~/lib/demo-data'
 import { todayIsoDate } from '~/lib/format'
 import type { DropZoneRepository } from '~/ports/drop-zone-repository'
@@ -17,6 +19,7 @@ import type { EquipmentRepository } from '~/ports/equipment-repository'
 import type { JumpRepository } from '~/ports/jump-repository'
 import type { ProgressionRepository } from '~/ports/progression-repository'
 import type { TagRepository } from '~/ports/tag-repository'
+import type { UserRepository } from '~/ports/user-repository'
 
 export type Services = {
   jumpRepository: JumpRepository
@@ -24,6 +27,7 @@ export type Services = {
   tagRepository: TagRepository
   equipmentRepository: EquipmentRepository
   progressionRepository: ProgressionRepository
+  userRepository: UserRepository
 }
 
 type DemoState = { services: Services; previewOnly: PreviewOnlyData }
@@ -56,6 +60,7 @@ function getDemoState(): DemoState {
         tagRepository: new InMemoryTagRepository(store),
         equipmentRepository: new InMemoryEquipmentRepository(store),
         progressionRepository: new InMemoryProgressionRepository(store),
+        userRepository: new InMemoryUserRepository(store),
       },
       previewOnly: demoLogbook.previewOnly,
     }
@@ -80,6 +85,7 @@ export function getServices(): Services {
     tagRepository: new DrizzleTagRepository(db),
     equipmentRepository: new DrizzleEquipmentRepository(db),
     progressionRepository: new DrizzleProgressionRepository(db),
+    userRepository: new DrizzleUserRepository(db),
   }
 }
 

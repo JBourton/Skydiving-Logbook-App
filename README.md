@@ -6,7 +6,7 @@
   <img src="docs/screenshots/phones.png" alt="Three phone screens from the app showing the Today dashboard, the form for logging a jump and the review screen for a scanned logbook page" width="100%">
 </p>
 
-> **Early development.** The frontend & repository layer are built & the whole app runs on sample data in demo mode, whilst sign-in, OCR & photo storage are still to come. It deploys for 1 user, however the data model has been multi-user since the 1st migration.
+> **Early development.** The frontend, repository layer & sign-in are built, & the whole app runs on sample data in demo mode, whilst OCR & photo storage are still to come. A demo build is live on Vercel. It deploys for 1 user, however the data model has been multi-user since the 1st migration.
 
 ## Why it exists
 
@@ -111,7 +111,7 @@ The app follows a ports-and-adapters architecture, so every external service sit
 
 <p align="center"><img src="docs/architecture_diagrams/skydive_log_system_architecture.svg" alt="System architecture diagram" width="85%"></p>
 
-The diagram follows a request from the browser to the data. The Next.js 16 app reaches the database only through the repository layer, which `lib/services.ts` wires together. Green boxes exist today & dashed grey boxes are planned, so at the moment Neon Postgres is the only external service in use, & 8 of its 11 tables (jumps, drop zones, tags, gear, the links from jumps to both, & the licences, grades & sign-offs behind Progress) are wired up. Sign-in, OCR & photo storage will each arrive as an adapter behind its own port, which keeps every page unaware of the provider behind it.
+The diagram follows a request from the browser to the data. The Next.js 16 app reaches the database only through the repository layer, which `lib/services.ts` wires together. Green boxes exist today & dashed grey boxes are planned, so at the moment Neon Postgres is the only external service in use, & 8 of its 11 tables (jumps, drop zones, tags, gear, the links from jumps to both, & the licences, grades & sign-offs behind Progress) are wired up. Sign-in is built on Auth.js with Microsoft Entra ID (ADR 0002), waiting only on an App Registration to switch on. OCR & photo storage will each arrive as an adapter behind its own port, which keeps every page unaware of the provider behind it.
 
 ### Ports & adapters
 
@@ -131,7 +131,7 @@ This diagram zooms in on the code itself. On the left, imports only ever point d
 | Sign-in | Microsoft Entra ID (planned) | Auth0, Clerk, Google OIDC |
 | Validation | Zod, at the app boundary | |
 | Tests | Vitest, with Playwright planned | |
-| Hosting | Vercel Hobby (planned) | Cloudflare Pages, Azure Static Web Apps |
+| Hosting | Vercel Hobby | Cloudflare Pages, Azure Static Web Apps |
 
 ### Project structure
 

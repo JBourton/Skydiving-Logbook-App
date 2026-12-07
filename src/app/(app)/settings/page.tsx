@@ -11,6 +11,7 @@ import {
   retireTagsAction,
   setTagRetiredAction,
 } from '~/app/(app)/settings/actions'
+import { signOutAction } from '~/app/(marketing)/login/actions'
 import { PWAInstallButton } from '~/components/PWAInstall'
 import { PageHeader, Section, TextLink } from '~/components/Primitives'
 import { ThemeToggle } from '~/components/ThemeToggle'
@@ -18,6 +19,7 @@ import { gradeCodes, gradeNames, isGradeCode, licenceCodes, prerequisiteWarnings
 import type { Qualification } from '~/domain/qualification'
 import { type Tag, tagCategories } from '~/domain/tag'
 import { missingStarterTags, tagRuleSettings, tagsToSuggestRetiring } from '~/domain/tag-rules'
+import { getCurrentUserLabel } from '~/lib/current-user'
 import { formatDate, pluralise, tagCategoryLabels } from '~/lib/format'
 import { type LogbookView, loadLogbook, progressionSnapshotFor, signedOnJumpText, tagLastUsedOn } from '~/lib/logbook-view'
 
@@ -65,12 +67,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Sea
         </div>
       </Section>
 
-      <Section title="Account">
-        <p className="text-ink-soft">
-          {view.isDemo ? 'You are looking at a sample logbook.' : 'Signed in for local development.'} Sign-in with Microsoft Entra ID arrives with the auth milestone.{' '}
-          <TextLink href="/about">About this app</TextLink>
-        </p>
-      </Section>
+      <AccountSettings isDemo={view.isDemo} />
     </>
   )
 }
@@ -378,5 +375,29 @@ function TagRow({ tag, jumpCount }: { tag: Tag; jumpCount: number }) {
         </div>
       </details>
     </li>
+  )
+}
+
+async function AccountSettings({ isDemo }: { isDemo: boolean }) {
+  const signedInAs = await getCurrentUserLabel()
+
+  return (
+    <Section title="Account">
+      <p className="text-ink-soft">
+        {isDemo
+          ? 'You are looking at a sample logbook.'
+          : signedInAs
+            ? `Signed in as ${signedInAs} with Microsoft Entra ID.`
+            : 'Signed in for local development, using DEV_USER_ID rather than Microsoft Entra ID.'}{' '}
+        <TextLink href="/about">About this app</TextLink>
+      </p>
+      {signedInAs ? (
+        <form action={signOutAction} className="mt-5">
+          <button type="submit" className={quietButton}>
+            Sign out
+          </button>
+        </form>
+      ) : null}
+    </Section>
   )
 }

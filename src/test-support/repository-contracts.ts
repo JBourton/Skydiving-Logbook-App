@@ -4,11 +4,13 @@ import type { DropZone } from '~/domain/drop-zone'
 import { DuplicateJumpNumberError } from '~/domain/jump'
 import { DuplicateQualificationError, DuplicateSignOffError } from '~/domain/qualification'
 import { DuplicateTagNameError } from '~/domain/tag'
+import type { ExternalIdentity } from '~/domain/user'
 import type { DropZoneRepository } from '~/ports/drop-zone-repository'
 import type { EquipmentRepository } from '~/ports/equipment-repository'
 import type { JumpRepository } from '~/ports/jump-repository'
 import type { ProgressionRepository } from '~/ports/progression-repository'
 import type { TagRepository } from '~/ports/tag-repository'
+import type { UserRepository } from '~/ports/user-repository'
 
 export type JumpRepositoryHarness = {
   repository: JumpRepository
@@ -642,6 +644,108 @@ export function runProgressionRepositoryContract(name: string, createHarness: ()
 
       expect(await harness.progression.removeSignOff(userId, spotting.id)).toBe(true)
       expect(await harness.progression.listSignOffs(userId)).toEqual([])
+    })
+  })
+}
+
+export type UserRepositoryHarness = {
+  repository: UserRepository
+  /** Puts a user row in place the way the app did before sign-in existed: an email, no identity. */
+  seedUser: (email: string, displayName?: string | null) => Promise<string>
+  dispose?: () => Promise<void>
+}
+
+export function runUserRepositoryContract(name: string, createHarness: () => Promise<UserRepositoryHarness>): void {
+  describe(name, () => {
+    let harness: UserRepositoryHarness
+
+    beforeEach(async () => {
+      harness = await createHarness()
+    })
+
+    afterEach(async () => {
+      await harness?.dispose?.()
+    })
+
+    const identity = (overrides: Partial<ExternalIdentity> = {}): ExternalIdentity => ({
+      providerUserId: randomUUID(),
+      email: `${randomUUID()}@example.test`,
+      displayName: 'Jo Skydiver',
+      ...overrides,
+    })
+
+    it('creates a user the first time an identity signs in', async () => {
+      const signingIn = identity()
+
+      const { user, created } = await harness.repository.findOrCreateByExternalIdentity(signingIn)
+
+      expect(created).toBe(true)
+      expect(user.entraObjectId).toBe(signingIn.providerUserId)
+      expect(user.email).toBe(signingIn.email)
+      expect(user.displayName).toBe('Jo Skydiver')
+    })
+
+    it('returns the same user on every later sign-in, and does not report it as created', async () => {
+      const signingIn = identity()
+      const first = await harness.repository.findOrCreateByExternalIdentity(signingIn)
+
+      const second = await harness.repository.findOrCreateByExternalIdentity(signingIn)
+
+      expect(second.created).toBe(false)
+      expect(second.user.id).toBe(first.user.id)
+    })
+
+    it('links an identity to a row that already had that email, rather than creating a second user', async () => {
+      const email = `${randomUUID()}@example.test`
+      const existingUserId = await harness.seedUser(email)
+      const signingIn = identity({ email })
+
+      const { user, created } = await harness.repository.findOrCreateByExternalIdentity(signingIn)
+
+      expect(created).toBe(false)
+      expect(user.id).toBe(existingUserId)
+      expect(user.entraObjectId).toBe(signingIn.providerUserId)
+    })
+
+    it('matches that existing row even when the provider sends the email in different case', async () => {
+      const email = `${randomUUID()}@example.test`
+      const existingUserId = await harness.seedUser(email)
+
+      const { user } = await harness.repository.findOrCreateByExternalIdentity(identity({ email: email.toUpperCase() }))
+
+      expect(user.id).toBe(existingUserId)
+    })
+
+    it('keeps the display name the row already had when linking an identity', async () => {
+      const email = `${randomUUID()}@example.test`
+      await harness.seedUser(email, 'Charlie')
+
+      const { user } = await harness.repository.findOrCreateByExternalIdentity(identity({ email, displayName: 'Entra Name' }))
+
+      expect(user.displayName).toBe('Charlie')
+    })
+
+    it('matches on the provider id after linking, even if the email later changes', async () => {
+      const email = `${randomUUID()}@example.test`
+      const existingUserId = await harness.seedUser(email)
+      const signingIn = identity({ email })
+      await harness.repository.findOrCreateByExternalIdentity(signingIn)
+
+      const { user, created } = await harness.repository.findOrCreateByExternalIdentity({
+        ...signingIn,
+        email: `${randomUUID()}@example.test`,
+      })
+
+      expect(created).toBe(false)
+      expect(user.id).toBe(existingUserId)
+    })
+
+    it('finds a user by id, and returns null for an id that is not a user', async () => {
+      const { user } = await harness.repository.findOrCreateByExternalIdentity(identity())
+
+      expect(await harness.repository.findById(user.id)).not.toBeNull()
+      expect(await harness.repository.findById(randomUUID())).toBeNull()
+      expect(await harness.repository.findById('not-a-uuid')).toBeNull()
     })
   })
 }

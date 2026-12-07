@@ -100,17 +100,22 @@ Swap path: a `claude.ts` or `azure-doc-ai.ts` adapter implementing `OcrProvider`
 
 ## 5. Authentication
 
-Auth will use the Microsoft Entra ID provider, against an App Registration in the maintainer's personal Azure tenant. The library is still to be confirmed in ADR 0002: [Auth.js](https://authjs.dev) is now maintained by the Better Auth team, who recommend Better Auth for new projects, and NextAuth v5 is still in beta. Until then, `src/lib/current-user.ts` uses `DEV_USER_ID` in development only.
+Auth uses [Auth.js](https://authjs.dev) v5 with the Microsoft Entra ID provider, against an App Registration in the maintainer's personal Azure tenant. [`adr/0002-auth-library.md`](adr/0002-auth-library.md) records why Auth.js rather than Better Auth, and why with **JWT sessions and no database adapter**: the session is a signed `httpOnly` cookie, so sign-in needed no migration and the library never touches the schema.
+
+Until the Entra values are in the environment, sign-in stays switched off: the provider list is empty, the sign-in button is disabled, and `src/lib/current-user.ts` falls back to `DEV_USER_ID` in development only. That is what lets a `DATA_SOURCE=demo` deploy run with no Entra tenant at all.
 
 Flow:
 
-1. User visits a route under `app/(app)/`. Middleware checks for a valid session cookie.
-2. If absent, redirect to `/login`. The login button kicks off the OIDC authorization-code-with-PKCE flow.
+1. User visits a private route. `src/proxy.ts` (Next.js 16's rename of `middleware.ts`) checks a session cookie is present.
+2. If absent, redirect to `/login`. The sign-in button kicks off the OIDC authorization-code-with-PKCE flow.
 3. Entra authenticates the user and redirects back to `/api/auth/callback/microsoft-entra-id` with an authorization code.
-4. Auth.js exchanges the code for tokens and creates a session.
-5. On first sign-in, a `users` row is created and seeded with the default tag set.
+4. Auth.js exchanges the code for tokens. The `signIn` callback applies the allowlist; the `jwt` callback resolves the Entra `oid` claim into a `users` row through `UserRepository` and puts that id on the token.
+5. For a brand-new user, the starter tag set is seeded at that point, by the same `addMissingStarterTags` the Settings button uses.
+6. Every request afterwards reads the id straight off the cookie, so steady-state auth costs no database queries at all.
 
-While the app is single-user, the Entra App Registration is restricted to one tenant and one user object ID via a server-side allowlist (`AUTH_ALLOWED_USER_IDS` env var). Removing this allowlist is the one change required to open the app to multi-user.
+Two layers guard a private route, and only one of them is real. The proxy checks that a session cookie *exists*, which is cheap enough to run on every request and needs neither Auth.js nor `AUTH_SECRET`, so it cannot fail open on a configuration problem. `getCurrentUserId()` is the guard that counts: it has Auth.js verify the cookie, and redirects to `/login` when there is no valid session. A missing, expired or forged cookie therefore ends at the sign-in page, never at someone else's logbook.
+
+While the app is single-user, the Entra App Registration is restricted to one tenant and one user object ID via a server-side allowlist (`AUTH_ALLOWED_USER_IDS`, a comma-separated list of Entra object ids). Leaving it unset is the one change required to open the app to multi-user, and even then the App Registration is single-tenant, so "unset" means the maintainer's own tenant rather than the internet.
 
 Why Entra: it's the dominant enterprise identity provider, the OIDC implementation is standard, and the credentials transfer cleanly to any future job in a Microsoft-shop environment.
 
