@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { AppNav } from '~/components/AppNav'
 import { PWAInstallButton } from '~/components/PWAInstall'
 import { ThemeToggle } from '~/components/ThemeToggle'
+import { getCurrentAccount } from '~/lib/current-user'
 import { isDemoMode } from '~/lib/services'
 
 const colophonLinks = [
@@ -16,6 +17,7 @@ const colophonLinks = [
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const theme = (await cookies()).get('theme')?.value === 'dark' ? 'dark' : 'light'
+  const account = await getCurrentAccount()
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -25,7 +27,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       >
         Skip to content
       </a>
-      <AppNav theme={theme} />
+      <AppNav theme={theme} account={account} />
       <main id="main" className="mx-auto w-full max-w-[76rem] flex-1 px-5 pb-28 md:px-10 md:pb-20">
         {children}
       </main>
