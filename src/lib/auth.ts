@@ -34,6 +34,13 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       if (created) await addMissingStarterTags(tagRepository, user.id)
 
       token.userId = user.id
+      // the account menu shows who signed in, so keep what we matched on rather than whatever the
+      // provider happened to include (Entra often sends no email claim at all)
+      token.name = identity.displayName ?? token.name
+      token.email = identity.email
+      // the Entra provider turns the profile photo into a base64 string, which would ride along in
+      // the session cookie on every request. Nothing here shows it, so it doesn't get kept.
+      delete token.picture
       return token
     },
 
