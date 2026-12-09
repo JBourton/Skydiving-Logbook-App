@@ -17,9 +17,11 @@ import {
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
+import { AccountMenu } from '~/components/AccountMenu'
 import { JumpProfile } from '~/components/JumpProfile'
 import { PWAInstallButton } from '~/components/PWAInstall'
 import { type Theme, ThemeToggle } from '~/components/ThemeToggle'
+import type { Account } from '~/lib/account'
 
 const desktopDestinations = [
   { href: '/', label: 'Today' },
@@ -53,7 +55,7 @@ export function Wordmark() {
   )
 }
 
-export function AppNav({ theme }: { theme: Theme }) {
+export function AppNav({ theme, account }: { theme: Theme; account: Account }) {
   const pathname = usePathname()
   const [sheetOpen, setSheetOpen] = useState(false)
 
@@ -98,19 +100,13 @@ export function AppNav({ theme }: { theme: Theme }) {
 
           <div className="flex items-center gap-2 shrink-0">
             <Link
-              href="/settings"
-              aria-label="Settings"
-              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-control text-ink-soft transition-colors hover:bg-haze hover:text-ink md:hidden"
-            >
-              <SlidersHorizontal className="h-5 w-5" aria-hidden="true" />
-            </Link>
-            <Link
               href="/jumps/new"
               className="hidden min-h-11 items-center gap-2 whitespace-nowrap shrink-0 rounded-control bg-ink px-4 text-meta font-semibold text-paper transition-colors duration-150 hover:bg-ink-soft md:inline-flex"
             >
               <PenLine className="h-4 w-4" aria-hidden="true" />
               Log jump
             </Link>
+            <AccountMenu account={account} />
           </div>
         </div>
       </header>
