@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { JumpProfile } from '~/components/JumpProfile'
+import { JumpRowActions } from '~/components/JumpRowActions'
 import { TagChips } from '~/components/Primitives'
 import { missingFields } from '~/domain/jump-completeness'
 import { formatDate, formatDuration, formatFeet } from '~/lib/format'
@@ -8,43 +9,52 @@ import type { JumpListRow } from '~/lib/logbook-view'
 // Paper logbook column layout: profile bar, jump number (inside the crimson margin), date, drop zone, aircraft, exit, deploy, delay, canopy
 const ledgerColumns = '@4xl:grid-cols-[12px_4.25rem_7.75rem_minmax(9rem,1fr)_7.5rem_5.75rem_5.75rem_4.25rem_4.25rem]'
 
-export function JumpList({ rows, highlightJumpNumber }: { rows: readonly JumpListRow[]; highlightJumpNumber?: number }) {
+type JumpListProps = {
+  rows: readonly JumpListRow[]
+  highlightJumpNumber?: number
+  // passing this turns on each row's edit & delete buttons. Delete archives the jump rather than
+  // removing the row (JumpRepository.archive), which is what the logbook means by delete.
+  deleteJumpAction?: (jumpId: string) => Promise<void>
+}
+
+export function JumpList({ rows, highlightJumpNumber, deleteJumpAction }: JumpListProps) {
   return (
     <div className="@container border-t border-line">
-      <div
-        aria-hidden="true"
-        className={`hidden items-center gap-x-3 border-b border-margin-rule/65 bg-haze/55 px-3 py-2.5 font-ledger text-meta text-ink-soft @4xl:grid ${ledgerColumns}`}
-      >
-        <span />
-        <span className="border-r border-margin-rule/45 pr-2">No.</span>
-        <span>Date</span>
-        <span>Drop zone</span>
-        <span>Aircraft</span>
-        <span className="text-right">Exit</span>
-        <span className="text-right">Deploy</span>
-        <span className="text-right">Delay</span>
-        <span className="text-right">Canopy</span>
+      <div aria-hidden="true" className="hidden items-center border-b border-margin-rule/65 bg-haze/55 py-2.5 font-ledger text-meta text-ink-soft @4xl:flex">
+        <div className={`grid min-w-0 flex-1 items-center gap-x-3 px-3 ${ledgerColumns}`}>
+          <span />
+          <span className="border-r border-margin-rule/45 pr-2">No.</span>
+          <span>Date</span>
+          <span>Drop zone</span>
+          <span>Aircraft</span>
+          <span className="text-right">Exit</span>
+          <span className="text-right">Deploy</span>
+          <span className="text-right">Delay</span>
+          <span className="text-right">Canopy</span>
+        </div>
+        {/* matches the row buttons' width, so the headings stay over their columns */}
+        {deleteJumpAction ? <span className="w-[5.5rem] shrink-0" /> : null}
       </div>
       <ol aria-label="Jumps, newest first" className="divide-y divide-line">
         {rows.map((row) => (
-          <JumpListItem key={row.jump.id} row={row} isHighlighted={row.jump.jumpNumber === highlightJumpNumber} />
+          <JumpListItem key={row.jump.id} row={row} isHighlighted={row.jump.jumpNumber === highlightJumpNumber} deleteJumpAction={deleteJumpAction} />
         ))}
       </ol>
     </div>
   )
 }
 
-function JumpListItem({ row, isHighlighted }: { row: JumpListRow; isHighlighted: boolean }) {
+function JumpListItem({ row, isHighlighted, deleteJumpAction }: { row: JumpListRow; isHighlighted: boolean; deleteJumpAction?: (jumpId: string) => Promise<void> }) {
   const { jump } = row
   const isIncomplete = missingFields(jump).length > 0
 
+  // the buttons sit beside the link rather than inside it, since a button inside a link isn't valid
+  // HTML & a click on it would open the jump too. The row is relative so the confirm strip can cover it.
   return (
-    <li>
+    <li className={`relative flex items-stretch transition-colors duration-150 hover:bg-haze ${isHighlighted ? 'just-saved' : ''}`}>
       <Link
         href={`/jumps/${jump.id}`}
-        className={`grid grid-cols-[12px_1fr_auto] items-center gap-x-4 px-3 py-3.5 transition-colors duration-150 hover:bg-haze @4xl:gap-x-3 @4xl:py-3 ${ledgerColumns} ${
-          isHighlighted ? 'just-saved' : ''
-        }`}
+        className={`grid min-w-0 flex-1 grid-cols-[12px_1fr_auto] items-center gap-x-4 px-3 py-3.5 @4xl:gap-x-3 @4xl:py-3 ${ledgerColumns}`}
       >
         <JumpProfile exitAltitudeFt={jump.exitAltitudeFt} deployAltitudeFt={jump.deployAltitudeFt} minimumOpeningFt={row.minimumOpeningFt} />
 
@@ -84,6 +94,7 @@ function JumpListItem({ row, isHighlighted }: { row: JumpListRow; isHighlighted:
           </span>
         </p>
       </Link>
+      {deleteJumpAction ? <JumpRowActions jumpId={jump.id} jumpNumber={jump.jumpNumber} deleteJumpAction={deleteJumpAction.bind(null, jump.id)} /> : null}
     </li>
   )
 }

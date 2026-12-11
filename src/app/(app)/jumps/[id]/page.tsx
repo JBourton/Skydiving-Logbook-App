@@ -164,13 +164,13 @@ export default async function JumpPage({ params }: JumpPageProps) {
       </nav>
 
       <details className="mt-12 max-w-[34rem]">
-        <summary className="inline-flex min-h-11 cursor-pointer items-center text-meta font-semibold text-ink-soft hover:text-ink">Archive this jump</summary>
+        <summary className="inline-flex min-h-11 cursor-pointer items-center text-meta font-semibold text-ink-soft hover:text-ink">Delete this jump</summary>
         <form action={archiveJumpAction.bind(null, jump.id)} className="mt-3 rounded-panel border border-warn/35 bg-warn-soft p-5">
           <p className="text-ink">
-            Jump {jump.jumpNumber} leaves your logbook and stats. It&apos;s kept in the database rather than deleted, and its number stays taken, but there&apos;s no restore button yet.
+            Jump {jump.jumpNumber} leaves your logbook and stats. You can&apos;t reuse number {jump.jumpNumber}, and there&apos;s no undo yet.
           </p>
           <button type="submit" className="mt-4 min-h-11 rounded-control bg-warn px-5 font-semibold text-paper">
-            Archive jump {jump.jumpNumber}
+            Delete jump {jump.jumpNumber}
           </button>
         </form>
       </details>

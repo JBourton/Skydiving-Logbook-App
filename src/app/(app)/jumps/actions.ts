@@ -43,7 +43,7 @@ export async function createJumpAction(_previousState: JumpFormState, formData: 
   redirect(`/jumps?saved=${parsed.newJump.jumpNumber}`)
 }
 
-export async function updateJumpAction(jumpId: string, _previousState: JumpFormState, formData: FormData): Promise<JumpFormState> {
+export async function updateJumpAction(jumpId: string, afterSave: 'jump' | 'logbook', _previousState: JumpFormState, formData: FormData): Promise<JumpFormState> {
   const userId = await getCurrentUserId()
   const parsed = parseJumpForm(Object.fromEntries(formData))
   if ('state' in parsed) return parsed.state
@@ -57,7 +57,7 @@ export async function updateJumpAction(jumpId: string, _previousState: JumpFormS
       tagIds: idsFrom(formData, 'tagIds'),
       equipmentIds: idsFrom(formData, 'equipmentIds'),
     })
-    if (!updated) return { formError: 'That jump has been archived, so it can no longer be edited.', fieldErrors: {} }
+    if (!updated) return { formError: 'That jump has been deleted, so it can no longer be edited.', fieldErrors: {} }
   } catch (updateJumpError) {
     if (updateJumpError instanceof DuplicateJumpNumberError) {
       return { formError: null, fieldErrors: { jumpNumber: `Jump ${parsed.newJump.jumpNumber} is already in your logbook` } }
@@ -66,7 +66,9 @@ export async function updateJumpAction(jumpId: string, _previousState: JumpFormS
   }
 
   revalidatePath('/', 'layout')
-  redirect(`/jumps/${jumpId}`)
+  // an edit started from the logbook goes back there with the row highlighted. afterSave comes back
+  // from the browser, so anything but 'logbook' means the jump page & it can only pick 1 of these 2.
+  redirect(afterSave === 'logbook' ? `/jumps?saved=${parsed.newJump.jumpNumber}` : `/jumps/${jumpId}`)
 }
 
 export async function archiveJumpAction(jumpId: string): Promise<void> {
@@ -74,6 +76,14 @@ export async function archiveJumpAction(jumpId: string): Promise<void> {
   await getServices().jumpRepository.archive(userId, jumpId)
   revalidatePath('/', 'layout')
   redirect('/jumps')
+}
+
+// the logbook's own delete button. Same archive, but no redirect, so the row drops out & your search
+// & filters stay as they were.
+export async function archiveJumpFromLogbookAction(jumpId: string): Promise<void> {
+  const userId = await getCurrentUserId()
+  await getServices().jumpRepository.archive(userId, jumpId)
+  revalidatePath('/', 'layout')
 }
 
 export async function saveReviewedJumpsAction(_previousState: ReviewSaveState, formData: FormData): Promise<ReviewSaveState> {
