@@ -3,10 +3,11 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { deleteEquipmentAction, setEquipmentRetiredAction, updateEquipmentAction } from '~/app/(app)/gear/actions'
 import { GearIcon } from '~/components/GearIcon'
-import { EquipmentFields, GearStatus } from '~/components/GearParts'
+import { EquipmentFields } from '~/components/EquipmentFields'
+import { GearStatus } from '~/components/GearParts'
 import { JumpList } from '~/components/JumpList'
 import { PageHeader, Readout, Section, TextLink } from '~/components/Primitives'
-import { equipmentName } from '~/domain/equipment'
+import { equipmentDetailFieldsToShow, equipmentName } from '~/domain/equipment'
 import { equipmentKindLabels, formatDate, pluralise } from '~/lib/format'
 import { equipmentUsage, loadLogbook } from '~/lib/logbook-view'
 
@@ -29,7 +30,7 @@ export default async function GearItemPage({ params, searchParams }: GearItemPag
   const lastUsedOn = equipmentUsage(view).get(item.id)?.lastUsedOn ?? null
   const isRetired = item.retiredAt !== null
   const kindLabel = equipmentKindLabels[item.kind]
-  const isCanopy = item.kind === 'main_canopy' || item.kind === 'reserve_canopy'
+  const details = equipmentDetailFieldsToShow(item.kind, item)
   const bought = item.purchasedOn ? `, bought ${formatDate(item.purchasedOn)}` : ''
 
   return (
@@ -55,8 +56,8 @@ export default async function GearItemPage({ params, searchParams }: GearItemPag
           columns={3}
           items={[
             { label: 'Kind', value: kindLabel },
-            ...(isCanopy ? [{ label: 'Size', value: item.sizeFt2 === null ? 'Not recorded' : `${item.sizeFt2} ft²` }] : []),
-            { label: 'Serial number', value: item.serialNumber ?? 'Not recorded' },
+            ...(details.size ? [{ label: 'Size', value: item.sizeFt2 === null ? 'Not recorded' : `${item.sizeFt2} ft²` }] : []),
+            ...(details.serial ? [{ label: 'Serial number', value: item.serialNumber ?? 'Not recorded' }] : []),
             { label: 'Bought', value: item.purchasedOn ? formatDate(item.purchasedOn) : 'Not recorded' },
             { label: 'Last jumped', value: lastUsedOn ? formatDate(lastUsedOn) : 'Not yet' },
           ]}
