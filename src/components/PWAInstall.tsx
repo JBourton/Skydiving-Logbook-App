@@ -1,7 +1,7 @@
 'use client'
 
 import { Download, Share, WifiOff, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>
@@ -130,24 +130,28 @@ export function PWAInstallButton({ compact = false }: { compact?: boolean }) {
   return null
 }
 
-export function useOnlineStatus() {
-  const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true)
+function subscribeToConnectionChanges(onConnectionChange: () => void): () => void {
+  window.addEventListener('online', onConnectionChange)
+  window.addEventListener('offline', onConnectionChange)
+  return () => {
+    window.removeEventListener('online', onConnectionChange)
+    window.removeEventListener('offline', onConnectionChange)
+  }
+}
 
-  useEffect(() => {
-    setIsOnline(navigator.onLine)
-    const handleOnline = () => setIsOnline(true)
-    const handleOffline = () => setIsOnline(false)
+function readBrowserConnection(): boolean {
+  return navigator.onLine
+}
 
-    window.addEventListener('online', handleOnline)
-    window.addEventListener('offline', handleOffline)
+// the server can't know the visitor's connection, so it always says online. Reading navigator
+// there was the bug: Node 21+ has a navigator of its own with no onLine, so every page came out of
+// the server with the offline notice in it, & React leaves stray tags in <body> alone when it hydrates.
+function assumeOnlineOnTheServer(): boolean {
+  return true
+}
 
-    return () => {
-      window.removeEventListener('online', handleOnline)
-      window.removeEventListener('offline', handleOffline)
-    }
-  }, [])
-
-  return isOnline
+export function useOnlineStatus(): boolean {
+  return useSyncExternalStore(subscribeToConnectionChanges, readBrowserConnection, assumeOnlineOnTheServer)
 }
 
 export function OfflineIndicator() {
