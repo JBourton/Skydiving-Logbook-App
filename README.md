@@ -89,7 +89,7 @@ To use a real database, remove `DATA_SOURCE` from `.env.local`, then add `DATABA
 
 | Area | Status | Notes |
 | --- | --- | --- |
-| Logging, editing & archiving jumps | Built | Sticky defaults, 1-tap heights, live safety warnings |
+| Logging, editing & deleting jumps | Built | Sticky defaults, 1-tap heights, live safety warnings, edit or delete from the logbook |
 | Logbook, search & filters | Built | Paper-logbook columns on wide screens |
 | Today, stats & year in review | Built | Currency, rolling totals, heatmap & personal bests |
 | Licence progression & currency | Built | Licences, grades & sign-offs are recorded in Settings & on Progress |
