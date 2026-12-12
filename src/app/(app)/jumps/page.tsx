@@ -1,6 +1,6 @@
 import { Camera, PenLine, Search } from 'lucide-react'
 import type { Metadata } from 'next'
-import { archiveJumpFromLogbookAction } from '~/app/(app)/jumps/actions'
+import { archiveJumpFromLogbookAction, deleteJumpFromLogbookAction } from '~/app/(app)/jumps/actions'
 import { JumpList } from '~/components/JumpList'
 import { ButtonLink, EmptyState, PageHeader, TextLink } from '~/components/Primitives'
 import { monthOf } from '~/domain/calendar-date'
@@ -81,7 +81,8 @@ export default async function LogbookPage({ searchParams }: { searchParams: Sear
                 {matchingJumps.length} of {pluralise(view.jumps.length, 'jump')}
               </p>
             ) : null}
-            <JumpList rows={view.rowsNewestFirst(matchingJumps)} highlightJumpNumber={savedJumpNumber} deleteJumpAction={archiveJumpFromLogbookAction} />
+            <JumpList rows={view.rowsNewestFirst(matchingJumps)} highlightJumpNumber={savedJumpNumber} rowActions={{ archiveJumpAction: archiveJumpFromLogbookAction, deleteJumpAction: deleteJumpFromLogbookAction }}
+            />
           </>
         )}
       </div>

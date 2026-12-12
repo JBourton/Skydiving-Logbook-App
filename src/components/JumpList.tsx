@@ -12,12 +12,16 @@ const ledgerColumns = '@4xl:grid-cols-[12px_4.25rem_7.75rem_minmax(9rem,1fr)_7.5
 type JumpListProps = {
   rows: readonly JumpListRow[]
   highlightJumpNumber?: number
-  // passing this turns on each row's edit & delete buttons. Delete archives the jump rather than
-  // removing the row (JumpRepository.archive), which is what the logbook means by delete.
-  deleteJumpAction?: (jumpId: string) => Promise<void>
+  // passing these turns on each row's edit, archive & delete buttons
+  rowActions?: JumpRowActionHandlers
 }
 
-export function JumpList({ rows, highlightJumpNumber, deleteJumpAction }: JumpListProps) {
+type JumpRowActionHandlers = {
+  archiveJumpAction: (jumpId: string) => Promise<void>
+  deleteJumpAction: (jumpId: string) => Promise<void>
+}
+
+export function JumpList({ rows, highlightJumpNumber, rowActions }: JumpListProps) {
   return (
     <div className="@container border-t border-line">
       <div aria-hidden="true" className="hidden items-center border-b border-margin-rule/65 bg-haze/55 py-2.5 font-ledger text-meta text-ink-soft @4xl:flex">
@@ -33,18 +37,18 @@ export function JumpList({ rows, highlightJumpNumber, deleteJumpAction }: JumpLi
           <span className="text-right">Canopy</span>
         </div>
         {/* matches the row buttons' width, so the headings stay over their columns */}
-        {deleteJumpAction ? <span className="w-[5.5rem] shrink-0" /> : null}
+        {rowActions ? <span className="w-[8.25rem] shrink-0" /> : null}
       </div>
       <ol aria-label="Jumps, newest first" className="divide-y divide-line">
         {rows.map((row) => (
-          <JumpListItem key={row.jump.id} row={row} isHighlighted={row.jump.jumpNumber === highlightJumpNumber} deleteJumpAction={deleteJumpAction} />
+          <JumpListItem key={row.jump.id} row={row} isHighlighted={row.jump.jumpNumber === highlightJumpNumber} rowActions={rowActions} />
         ))}
       </ol>
     </div>
   )
 }
 
-function JumpListItem({ row, isHighlighted, deleteJumpAction }: { row: JumpListRow; isHighlighted: boolean; deleteJumpAction?: (jumpId: string) => Promise<void> }) {
+function JumpListItem({ row, isHighlighted, rowActions }: { row: JumpListRow; isHighlighted: boolean; rowActions?: JumpRowActionHandlers }) {
   const { jump } = row
   const isIncomplete = missingFields(jump).length > 0
 
@@ -94,7 +98,14 @@ function JumpListItem({ row, isHighlighted, deleteJumpAction }: { row: JumpListR
           </span>
         </p>
       </Link>
-      {deleteJumpAction ? <JumpRowActions jumpId={jump.id} jumpNumber={jump.jumpNumber} deleteJumpAction={deleteJumpAction.bind(null, jump.id)} /> : null}
+      {rowActions ? (
+        <JumpRowActions
+          jumpId={jump.id}
+          jumpNumber={jump.jumpNumber}
+          archiveJumpAction={rowActions.archiveJumpAction.bind(null, jump.id)}
+          deleteJumpAction={rowActions.deleteJumpAction.bind(null, jump.id)}
+        />
+      ) : null}
     </li>
   )
 }

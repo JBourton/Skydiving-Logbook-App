@@ -2,7 +2,7 @@ import { AlertTriangle, ArrowLeft, ArrowRight, Pencil } from 'lucide-react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { archiveJumpAction } from '~/app/(app)/jumps/actions'
+import { archiveJumpAction, deleteJumpAction } from '~/app/(app)/jumps/actions'
 import { GearIcon } from '~/components/GearIcon'
 import { AltitudeTape } from '~/components/JumpProfile'
 import { ButtonLink, Readout, Section, TagChips, TextLink } from '~/components/Primitives'
@@ -164,15 +164,27 @@ export default async function JumpPage({ params }: JumpPageProps) {
       </nav>
 
       <details className="mt-12 max-w-[34rem]">
-        <summary className="inline-flex min-h-11 cursor-pointer items-center text-meta font-semibold text-ink-soft hover:text-ink">Delete this jump</summary>
-        <form action={archiveJumpAction.bind(null, jump.id)} className="mt-3 rounded-panel border border-warn/35 bg-warn-soft p-5">
-          <p className="text-ink">
-            Jump {jump.jumpNumber} leaves your logbook and stats. You can&apos;t reuse number {jump.jumpNumber}, and there&apos;s no undo yet.
-          </p>
-          <button type="submit" className="mt-4 min-h-11 rounded-control bg-warn px-5 font-semibold text-paper">
-            Delete jump {jump.jumpNumber}
-          </button>
-        </form>
+        <summary className="inline-flex min-h-11 cursor-pointer items-center text-meta font-semibold text-ink-soft hover:text-ink">Archive or delete this jump</summary>
+        <div className="mt-3 grid gap-3">
+          <form action={archiveJumpAction.bind(null, jump.id)} className="rounded-panel border border-line bg-haze p-5">
+            <p className="text-ink">
+              Archiving hides jump {jump.jumpNumber} from your logbook and stats but keeps its number, so the jumps after it stay as they are.
+              There&apos;s no way to bring it back from the app yet.
+            </p>
+            <button type="submit" className="mt-4 min-h-11 rounded-control bg-ink px-5 font-semibold text-paper">
+              Archive jump {jump.jumpNumber}
+            </button>
+          </form>
+          <form action={deleteJumpAction.bind(null, jump.id)} className="rounded-panel border border-warn/35 bg-warn-soft p-5">
+            <p className="text-ink">
+              Deleting removes jump {jump.jumpNumber} for good, with its tags and gear, and every later jump moves down by 1. Use it for a jump
+              logged by mistake. There&apos;s no undo.
+            </p>
+            <button type="submit" className="mt-4 min-h-11 rounded-control bg-warn px-5 font-semibold text-paper">
+              Delete jump {jump.jumpNumber} for good
+            </button>
+          </form>
+        </div>
       </details>
     </>
   )

@@ -57,7 +57,7 @@ export async function updateJumpAction(jumpId: string, afterSave: 'jump' | 'logb
       tagIds: idsFrom(formData, 'tagIds'),
       equipmentIds: idsFrom(formData, 'equipmentIds'),
     })
-    if (!updated) return { formError: 'That jump has been deleted, so it can no longer be edited.', fieldErrors: {} }
+    if (!updated) return { formError: 'That jump has been archived or deleted, so it can no longer be edited.', fieldErrors: {} }
   } catch (updateJumpError) {
     if (updateJumpError instanceof DuplicateJumpNumberError) {
       return { formError: null, fieldErrors: { jumpNumber: `Jump ${parsed.newJump.jumpNumber} is already in your logbook` } }
@@ -78,11 +78,25 @@ export async function archiveJumpAction(jumpId: string): Promise<void> {
   redirect('/jumps')
 }
 
-// the logbook's own delete button. Same archive, but no redirect, so the row drops out & your search
-// & filters stay as they were.
+// deleting for good closes the gap, so every later jump moves down by 1 (see JumpRepository.deletePermanently)
+export async function deleteJumpAction(jumpId: string): Promise<void> {
+  const userId = await getCurrentUserId()
+  await getServices().jumpRepository.deletePermanently(userId, jumpId)
+  revalidatePath('/', 'layout')
+  redirect('/jumps')
+}
+
+// the logbook's own archive & delete buttons. Same as above, but no redirect, so the row drops out &
+// your search & filters stay as they were.
 export async function archiveJumpFromLogbookAction(jumpId: string): Promise<void> {
   const userId = await getCurrentUserId()
   await getServices().jumpRepository.archive(userId, jumpId)
+  revalidatePath('/', 'layout')
+}
+
+export async function deleteJumpFromLogbookAction(jumpId: string): Promise<void> {
+  const userId = await getCurrentUserId()
+  await getServices().jumpRepository.deletePermanently(userId, jumpId)
   revalidatePath('/', 'layout')
 }
 
