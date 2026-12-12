@@ -153,6 +153,8 @@ export const jumps = pgTable('jumps', {
     .notNull().defaultNow(),
   archivedAt: timestamp('archived_at', { withTimezone: true }),
 }, (table) => ({
+  // migration 0003 makes this deferrable (checked at the end of each statement), which a permanent
+  // delete needs to renumber later jumps in 1 go. Drizzle can't express that here, so keep the name.
   uniqueJumpNumber: unique('jumps_user_number_unique')
     .on(table.userId, table.jumpNumber),
   userDateIdx: index('jumps_user_date_idx').on(table.userId, table.date),

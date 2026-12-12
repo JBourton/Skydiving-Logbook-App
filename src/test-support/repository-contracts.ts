@@ -198,6 +198,51 @@ export function runJumpRepositoryContract(
 
       await expect(harness.repository.update(userId, second.id, { jumpNumber: 1, date: '2026-05-01' })).rejects.toBeInstanceOf(DuplicateJumpNumberError)
     })
+
+    it('deletes a jump for good & moves every later jump down by 1, archived ones too', async () => {
+      const userId = await harness.createUser()
+      // created newest 1st, so the order they're stored in isn't the order of their numbers. The Drizzle
+      // adapter's own test (drizzle-jump-renumber.test.ts) forces the worst case on Postgres.
+      const jumpsByNumber = new Map<number, string>()
+      for (const jumpNumber of [5, 4, 3, 2, 1]) jumpsByNumber.set(jumpNumber, (await harness.repository.create(userId, { jumpNumber, date: '2026-06-01' })).id)
+      const idOf = (jumpNumber: number) => jumpsByNumber.get(jumpNumber) ?? ''
+      await harness.repository.archive(userId, idOf(5))
+
+      const deleted = await harness.repository.deletePermanently(userId, idOf(2))
+      expect(deleted?.jumpNumber).toBe(2)
+      expect(await harness.repository.findById(userId, idOf(2))).toBeNull()
+      expect((await harness.repository.listByUser(userId)).map((jump) => [jump.id, jump.jumpNumber])).toEqual([
+        [idOf(1), 1],
+        [idOf(3), 2],
+        [idOf(4), 3],
+      ])
+
+      // the archived jump moved from 5 to 4 as well, so 4 is taken & 5 is free again
+      expect(await harness.repository.nextJumpNumber(userId)).toBe(5)
+      await expect(harness.repository.create(userId, { jumpNumber: 4, date: '2026-06-02' })).rejects.toBeInstanceOf(DuplicateJumpNumberError)
+      expect((await harness.repository.create(userId, { jumpNumber: 5, date: '2026-06-02' })).jumpNumber).toBe(5)
+    })
+
+    it("deletes an archived jump too, & never touches another user's jumps", async () => {
+      const userA = await harness.createUser()
+      const userB = await harness.createUser()
+      const jumpsOfA = [await harness.repository.create(userA, { jumpNumber: 1, date: '2026-06-01' }), await harness.repository.create(userA, { jumpNumber: 2, date: '2026-06-01' })]
+      for (const jumpNumber of [1, 2, 3]) await harness.repository.create(userB, { jumpNumber, date: '2026-06-01' })
+
+      expect(await harness.repository.deletePermanently(userB, jumpsOfA[0]?.id ?? '')).toBeNull()
+      expect((await harness.repository.listByUser(userA)).map((jump) => jump.jumpNumber)).toEqual([1, 2])
+
+      await harness.repository.archive(userA, jumpsOfA[0]?.id ?? '')
+      expect((await harness.repository.deletePermanently(userA, jumpsOfA[0]?.id ?? ''))?.jumpNumber).toBe(1)
+      expect((await harness.repository.listByUser(userA)).map((jump) => jump.jumpNumber)).toEqual([1])
+      expect((await harness.repository.listByUser(userB)).map((jump) => jump.jumpNumber)).toEqual([1, 2, 3])
+    })
+
+    it("returns null when there's no such jump to delete", async () => {
+      const userId = await harness.createUser()
+      expect(await harness.repository.deletePermanently(userId, randomUUID())).toBeNull()
+      expect(await harness.repository.deletePermanently(userId, 'not-a-uuid')).toBeNull()
+    })
   })
 }
 
