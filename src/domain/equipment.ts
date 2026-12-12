@@ -12,7 +12,7 @@ export type EquipmentItem = {
   make: string | null
   model: string | null
   serialNumber: string | null
-  /** canopies only */
+  /** canopies only (see equipmentDetailFields) */
   sizeFt2: number | null
   /** 'YYYY-MM-DD' */
   purchasedOn: string | null
@@ -31,6 +31,32 @@ export type NewEquipmentItem = {
   sizeFt2?: number | null
   purchasedOn?: string | null
   notes?: string | null
+}
+
+/** The optional details that only make sense for some kinds of kit. Make, model, bought on & notes apply to everything. */
+export type EquipmentDetailFields = { size: boolean; serial: boolean }
+
+const detailFieldsByKind: Record<EquipmentKind, EquipmentDetailFields> = {
+  container: { size: false, serial: true },
+  main_canopy: { size: true, serial: false },
+  reserve_canopy: { size: true, serial: true },
+  aad: { size: false, serial: true },
+  altimeter: { size: false, serial: false },
+  helmet: { size: false, serial: false },
+  audible: { size: false, serial: false },
+  jumpsuit: { size: false, serial: false },
+  goggles: { size: false, serial: false },
+  other: { size: false, serial: false },
+}
+
+export function equipmentDetailFields(kind: EquipmentKind): EquipmentDetailFields {
+  return detailFieldsByKind[kind]
+}
+
+/** As equipmentDetailFields, but a detail that already has a value stays visible, so editing never hides (& then wipes) something she saved. */
+export function equipmentDetailFieldsToShow(kind: EquipmentKind, saved?: Pick<EquipmentItem, 'sizeFt2' | 'serialNumber'>): EquipmentDetailFields {
+  const usual = equipmentDetailFields(kind)
+  return { size: usual.size || (saved?.sizeFt2 ?? null) !== null, serial: usual.serial || (saved?.serialNumber ?? null) !== null }
 }
 
 /** "Cookie G4", or an empty string when neither make nor model was recorded, so pages can fall back to the kind. */
