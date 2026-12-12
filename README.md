@@ -6,7 +6,9 @@
   <img src="docs/screenshots/phones.png" alt="Three phone screens from the app showing the Today dashboard, the form for logging a jump and the review screen for a scanned logbook page" width="100%">
 </p>
 
-> **Early development.** The frontend, repository layer & sign-in are built, & the whole app runs on sample data in demo mode, whilst OCR & photo storage are still to come. A demo build is live on Vercel. It deploys for 1 user, however the data model has been multi-user since the 1st migration.
+<p align="center"><a href="https://github.com/JBourton/Skydiving-Logbook-App/actions/workflows/ci.yml"><img src="https://github.com/JBourton/Skydiving-Logbook-App/actions/workflows/ci.yml/badge.svg" alt="CI status"></a></p>
+
+> **Early development.** The frontend, repository layer & sign-in are built, & the app is live on Vercel with Microsoft sign-in & a real Neon database, whilst OCR & photo storage are still to come. The whole app also runs on sample data in demo mode. It deploys for 1 user, however the data model has been multi-user since the 1st migration.
 
 ## Why it exists
 
@@ -169,6 +171,8 @@ docs/               # architecture, ADRs, diagrams, roadmap & screenshots
 | `pnpm db:add-drop-zone` | Adds 1 drop zone to the global catalogue |
 
 `pnpm test` runs 149 tests covering the British Skydiving rules, the logbook statistics & the repository contracts, which run against both adapters. Every tag rule, from the starter set to which tags carry over to the next jump & which old ones to suggest retiring, lives in `src/domain/tag-rules.ts`. Design tokens live in `src/app/globals.css`, & Tailwind's default palette & type scale are cleared so only the tokens can be used. If you're an AI coding assistant, read [AGENTS.md](AGENTS.md) 1st.
+
+Every pull request & every push to `main` runs [CI](.github/workflows/ci.yml): typecheck, test & build. Vercel deploys a preview for every branch & production when `main` changes. Production migrations never run on a deploy: start the [Migrate production database](.github/workflows/migrate.yml) workflow by hand from the Actions tab, typing `production` to confirm.
 
 ## Licence
 
