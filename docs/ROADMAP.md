@@ -36,7 +36,7 @@ This is the running list of what's left to build, gathered from the frontend rev
 
 - [ ] Set up Biome for linting & formatting, including a rule that flags repository methods without `userId`
 - [ ] Add Playwright tests for logging a jump & reviewing a scanned page
-- [ ] Add a CI workflow that type-checks, tests & builds every pull request
+- [x] Add a CI workflow that type-checks, tests & builds every pull request, plus a manual workflow for production migrations
 - [ ] Add structured logging (Pino) & Sentry
 - [ ] Consider pnpm's `minimumReleaseAge` setting, so new package versions have to age before they install. Until then `lucide-react` is pinned to an exact release over 2 weeks old
 - [ ] Decide whether to add a service worker. The install prompt & the offline notice are in, but nothing is cached, so the app doesn't work offline yet

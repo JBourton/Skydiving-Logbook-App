@@ -138,7 +138,7 @@ All paths are user-scoped. Signed URLs are generated server-side with short TTLs
 
 ## 8. Deployment
 
-The default path is Vercel. The planned CI workflow in `.github/workflows/` will build, typecheck, lint, test, and (on `main`) deploy; it doesn't exist yet. Database migrations run as a separate, manually triggered workflow against the production DB — never automatically on deploy.
+The default path is Vercel, which deploys by itself: a preview for every branch, and production whenever `main` changes. The CI workflow (`.github/workflows/ci.yml`) typechecks, tests and builds every pull request and every push to `main`, and `main` requires it to pass before a pull request can merge, so production only ever gets code that passed. Linting joins it once Biome is set up. Database migrations run as a separate, manually triggered workflow (`.github/workflows/migrate.yml`) against the production DB — never automatically on deploy. Its `DATABASE_URL` secret lives in a `production-database` environment, so no other workflow can read it.
 
 Two alternative deployments are kept current in case the primary host needs to change:
 

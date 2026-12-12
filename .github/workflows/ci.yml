@@ -1,0 +1,47 @@
+# every pull request & every push to main gets typechecked, tested & built here. Vercel deploys on its
+# own, so this is the check that stops broken code being merged, once main requires it to pass.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# a newer push to the same branch makes the older run pointless, so it gets cancelled
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Typecheck, test & build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      # pnpm goes in before Node, so setup-node can cache pnpm's store
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm typecheck
+
+      # the repository tests run against Postgres in WebAssembly, so nothing here needs a real database
+      - run: pnpm test
+
+      # demo mode, so the build needs no database or sign-in secrets
+      - run: pnpm build
+        env:
+          DATA_SOURCE: demo
+          NEXT_TELEMETRY_DISABLED: 1
