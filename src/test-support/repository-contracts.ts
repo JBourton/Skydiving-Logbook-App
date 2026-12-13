@@ -238,6 +238,43 @@ export function runJumpRepositoryContract(
       expect((await harness.repository.listByUser(userB)).map((jump) => jump.jumpNumber)).toEqual([1, 2, 3])
     })
 
+    it("lists archived jumps, most recently archived 1st, & only the user's own", async () => {
+      const userA = await harness.createUser()
+      const userB = await harness.createUser()
+      const jumpsOfA = [1, 2, 3].map((jumpNumber) => harness.repository.create(userA, { jumpNumber, date: '2026-07-01' }))
+      const [first, , third] = await Promise.all(jumpsOfA)
+      const jumpOfB = await harness.repository.create(userB, { jumpNumber: 1, date: '2026-07-01' })
+
+      expect(await harness.repository.listArchivedByUser(userA)).toEqual([])
+      await harness.repository.archive(userA, first?.id ?? '')
+      await harness.repository.archive(userA, third?.id ?? '')
+      await harness.repository.archive(userB, jumpOfB.id)
+
+      const archived = await harness.repository.listArchivedByUser(userA)
+      expect(archived.map((jump) => jump.jumpNumber)).toEqual([3, 1])
+      expect(archived.every((jump) => jump.userId === userA && jump.archivedAt !== null)).toBe(true)
+    })
+
+    it("restores an archived jump with its number, & won't restore someone else's", async () => {
+      const userA = await harness.createUser()
+      const userB = await harness.createUser()
+      const jump = await harness.repository.create(userA, { jumpNumber: 7, date: '2026-07-01' })
+      await harness.repository.archive(userA, jump.id)
+
+      expect(await harness.repository.restore(userB, jump.id)).toBeNull()
+      expect(await harness.repository.findById(userA, jump.id)).toBeNull()
+
+      const restored = await harness.repository.restore(userA, jump.id)
+      expect(restored).toMatchObject({ id: jump.id, jumpNumber: 7, archivedAt: null })
+      expect(await harness.repository.findById(userA, jump.id)).not.toBeNull()
+      expect(await harness.repository.listArchivedByUser(userA)).toEqual([])
+
+      // restoring again changes nothing, & a jump that doesn't exist gives null
+      expect((await harness.repository.restore(userA, jump.id))?.archivedAt).toBeNull()
+      expect(await harness.repository.restore(userA, randomUUID())).toBeNull()
+      expect(await harness.repository.restore(userA, 'not-a-uuid')).toBeNull()
+    })
+
     it("returns null when there's no such jump to delete", async () => {
       const userId = await harness.createUser()
       expect(await harness.repository.deletePermanently(userId, randomUUID())).toBeNull()

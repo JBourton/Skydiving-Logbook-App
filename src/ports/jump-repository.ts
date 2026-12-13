@@ -28,6 +28,17 @@ export interface JumpRepository {
    */
   archive(userId: string, id: string): Promise<Jump | null>
 
+  /** The user's archived jumps, most recently archived 1st. */
+  listArchivedByUser(userId: string): Promise<Jump[]>
+
+  /**
+   * Brings an archived jump back as it was: same id, number, tags & gear, since archiving never
+   * touched them. Its number can't clash, because an archived jump keeps holding it.
+   * Restoring a jump that isn't archived returns it unchanged. Returns null when no jump belongs to
+   * `userId` under `id`.
+   */
+  restore(userId: string, id: string): Promise<Jump | null>
+
   /**
    * Deletes a jump for good, archived or not, along with its tag, gear & photo links, then closes the
    * gap: every later jump of the user's, archived ones included, moves down by 1, so deleting jump 36
