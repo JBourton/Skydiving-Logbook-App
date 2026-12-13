@@ -19,6 +19,11 @@ function jumpFields(newJump: NewJump) {
   }
 }
 
+// the store's arrays are shared with the other in-memory repositories, so I swap their contents rather than the arrays
+function replaceContents<Item>(target: Item[], items: readonly Item[]): void {
+  target.splice(0, target.length, ...items)
+}
+
 export class InMemoryJumpRepository implements JumpRepository {
   constructor(private readonly store: InMemoryStore = createInMemoryStore()) {}
 
@@ -74,6 +79,25 @@ export class InMemoryJumpRepository implements JumpRepository {
     const archived: Jump = { ...existing, archivedAt: now, updatedAt: now }
     this.store.jumps[index] = archived
     return { ...archived }
+  }
+
+  async deletePermanently(userId: string, id: string): Promise<Jump | null> {
+    const deleted = this.store.jumps.find((jump) => jump.userId === userId && jump.id === id)
+    if (!deleted) return null
+
+    // nothing below awaits, so the delete & the renumber land together, like the Drizzle statement
+    const now = new Date()
+    const remainingJumps = this.store.jumps
+      .filter((jump) => jump.id !== id)
+      .map((jump) => (jump.userId === userId && jump.jumpNumber > deleted.jumpNumber ? { ...jump, jumpNumber: jump.jumpNumber - 1, updatedAt: now } : jump))
+    replaceContents(this.store.jumps, remainingJumps)
+
+    // the database drops these links with the jump & keeps awards & sign-offs, just without the link
+    replaceContents(this.store.jumpTags, this.store.jumpTags.filter((link) => link.jumpId !== id))
+    replaceContents(this.store.jumpEquipment, this.store.jumpEquipment.filter((link) => link.jumpId !== id))
+    replaceContents(this.store.qualifications, this.store.qualifications.map((award) => (award.jumpId === id ? { ...award, jumpId: null } : award)))
+    replaceContents(this.store.signOffs, this.store.signOffs.map((signOff) => (signOff.jumpId === id ? { ...signOff, jumpId: null } : signOff)))
+    return { ...deleted }
   }
 
   async nextJumpNumber(userId: string): Promise<number> {

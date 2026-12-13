@@ -11,6 +11,7 @@ This is the running list of what's left to build, gathered from the frontend rev
 - [ ] Seed the `drop_zones` catalogue with UK drop zones & their coordinates; `pnpm db:add-drop-zone` adds them 1 at a time for now
 - [ ] Recreate & commit the remaining seed & smoke-test scripts; the migration, dev-user & drop-zone ones now live in `scripts/`
 - [ ] Replace each `getPreviewOnlyData()` field as its port lands, then delete the function
+- [ ] Show archived jumps somewhere, with a way to bring them back
 
 ## Sign-in
 

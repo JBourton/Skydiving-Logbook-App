@@ -29,6 +29,15 @@ export interface JumpRepository {
   archive(userId: string, id: string): Promise<Jump | null>
 
   /**
+   * Deletes a jump for good, archived or not, along with its tag, gear & photo links, then closes the
+   * gap: every later jump of the user's, archived ones included, moves down by 1, so deleting jump 36
+   * makes 37 the new 36. Awards & sign-offs recorded on it stay, without the link.
+   * Returns the deleted jump, or null when no jump belongs to `userId` under `id`.
+   * Once photos live in object storage, their objects need deleting before this runs.
+   */
+  deletePermanently(userId: string, id: string): Promise<Jump | null>
+
+  /**
    * Returns one more than the user's highest jumpNumber, counting archived
    * jumps because the uniqueness constraint still covers them. Returns 1 when
    * the user has no jumps.

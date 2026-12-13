@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull, max, notInArray, sql } from 'drizzle-orm'
+import { and, asc, eq, gt, inArray, isNull, max, notInArray, sql } from 'drizzle-orm'
 import { type Database, isUniqueViolation, isUuid } from '~/adapters/db/postgres'
 import { equipment, jumpEquipment, jumpTags, jumps, tags } from '~/adapters/db/schema'
 import {
@@ -235,6 +235,25 @@ export class DrizzleJumpRepository implements JumpRepository {
       .limit(1)
 
     return existing ? toJump(existing) : null
+  }
+
+  async deletePermanently(userId: string, id: string): Promise<Jump | null> {
+    if (!isUuid(id)) return null
+
+    // 1 statement: delete the jump, then move every later jump of the user's down by 1, archived ones
+    // included since they still hold their numbers. jumps_user_number_unique is deferrable (migration
+    // 0003), so it's checked when the statement finishes, not as each row moves. The links go with the
+    // jump through on delete cascade, & awards & sign-offs just lose theirs (on delete set null).
+    const deletedJump = this.db.$with('deleted_jump').as(this.db.delete(jumps).where(and(eq(jumps.userId, userId), eq(jumps.id, id))).returning())
+    const movedJumps = this.db.$with('moved_jumps').as(
+      this.db
+        .update(jumps)
+        .set({ jumpNumber: sql`${jumps.jumpNumber} - 1`, updatedAt: new Date() })
+        .where(and(eq(jumps.userId, userId), gt(jumps.jumpNumber, sql`(${this.db.select({ jumpNumber: deletedJump.jumpNumber }).from(deletedJump)})`)))
+        .returning({ id: jumps.id }),
+    )
+    const [row] = await this.db.with(deletedJump, movedJumps).select().from(deletedJump)
+    return row ? toJump(row) : null
   }
 
   async nextJumpNumber(userId: string): Promise<number> {
