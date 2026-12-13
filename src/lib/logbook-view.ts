@@ -89,6 +89,23 @@ export async function loadLogbook(): Promise<LogbookView> {
 }
 
 /** Lifetime descents. The highest jump number wins, so a half-digitised logbook still counts right. */
+export type ArchivedJumpRow = { jump: Jump; dropZoneName: string | null }
+
+// the Archived jumps screen only needs these 2, so it skips the rest of loadLogbook
+export async function loadArchivedJumps(): Promise<ArchivedJumpRow[]> {
+  const userId = await getCurrentUserId()
+  const { jumpRepository, dropZoneRepository } = getServices()
+  const [archivedJumps, dropZones] = await Promise.all([jumpRepository.listArchivedByUser(userId), dropZoneRepository.list()])
+  const dropZoneNames = new Map(dropZones.map((dropZone) => [dropZone.id, dropZone.name]))
+  return archivedJumps.map((jump) => ({ jump, dropZoneName: jump.dropZoneId === null ? null : (dropZoneNames.get(jump.dropZoneId) ?? null) }))
+}
+
+// just the count, for the logbook's link to the Archived jumps screen
+export async function archivedJumpCount(): Promise<number> {
+  const userId = await getCurrentUserId()
+  return (await getServices().jumpRepository.listArchivedByUser(userId)).length
+}
+
 export function totalJumpCount(jumps: readonly Jump[]): number {
   return jumps.reduce((highest, jump) => Math.max(highest, jump.jumpNumber), jumps.length)
 }

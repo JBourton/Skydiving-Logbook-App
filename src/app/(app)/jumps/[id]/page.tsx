@@ -169,7 +169,7 @@ export default async function JumpPage({ params }: JumpPageProps) {
           <form action={archiveJumpAction.bind(null, jump.id)} className="rounded-panel border border-line bg-haze p-5">
             <p className="text-ink">
               Archiving hides jump {jump.jumpNumber} from your logbook and stats but keeps its number, so the jumps after it stay as they are.
-              There&apos;s no way to bring it back from the app yet.
+              You can restore it from Archived jumps, linked at the top of the logbook.
             </p>
             <button type="submit" className="mt-4 min-h-11 rounded-control bg-ink px-5 font-semibold text-paper">
               Archive jump {jump.jumpNumber}
