@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from 'next/server'
 import { isDemoData, isPrivatePath, isSignInConfigured } from '~/lib/auth-env'
+import { canonicalProductionUrl, deploymentEnvironment } from '~/lib/canonical-host'
 
 // Next.js 16 renamed middleware.ts to proxy.ts. This runs before every matched request and sends
 // signed-out visitors to /login instead of letting them hit an error page.
@@ -12,6 +13,15 @@ import { isDemoData, isPrivatePath, isSignInConfigured } from '~/lib/auth-env'
 const SESSION_COOKIES = ['authjs.session-token', '__Secure-authjs.session-token'] as const
 
 export default function proxy(request: NextRequest): NextResponse {
+  // 1st, production only answers on its own domain, so sign-in's callback always matches Entra's.
+  // 308 rather than 307 so a browser can remember it.
+  // the host comes from the headers, since request.nextUrl can report the server's own address rather
+  // than the domain the visitor typed, which would redirect the production domain to itself forever
+  const visitedHost = request.headers.get('x-forwarded-host') ?? request.headers.get('host') ?? request.nextUrl.host
+  const visit = { host: visitedHost, pathname: request.nextUrl.pathname, search: request.nextUrl.search }
+  const canonicalUrl = canonicalProductionUrl(visit, deploymentEnvironment())
+  if (canonicalUrl) return NextResponse.redirect(canonicalUrl, 308)
+
   if (isDemoData() || !isSignInConfigured()) return NextResponse.next()
   if (!isPrivatePath(request.nextUrl.pathname)) return NextResponse.next()
   if (SESSION_COOKIES.some((name) => request.cookies.has(name))) return NextResponse.next()
