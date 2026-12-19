@@ -3,7 +3,8 @@
  *
  * Conventions:
  * - Every user-owned table has `user_id` FK to `users.id` with onDelete cascade
- * - Drop zones are a global catalogue (not user-owned); `created_by_user_id` is nullable
+ * - Drop zones are a global catalogue (not user-owned); `created_by_user_id` is nullable, & is the
+ *   requester when a row starts life as a request that only they can see until it's verified (ADR 0004)
  * - Money stored as integer pence (never floats)
  * - Timestamps are timezone-aware (`timestamptz`)
  * - Primary keys are UUIDs unless a composite natural key is more correct
@@ -67,7 +68,7 @@ export const users = pgTable('users', {
     .notNull().defaultNow(),
 })
 
-// ─── drop_zones (global catalogue) ─────────────────────────────────────────
+// ─── drop_zones (global catalogue, & private requests; ADR 0004) ──────────
 
 export const dropZones = pgTable('drop_zones', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -80,6 +81,11 @@ export const dropZones = pgTable('drop_zones', {
     .references(() => users.id, { onDelete: 'set null' }),
   createdAt: timestamp('created_at', { withTimezone: true })
     .notNull().defaultNow(),
+  // null while the drop zone is still someone's request. The default means every row that was here
+  // before migration 0004, & anything the add-drop-zone script inserts, counts as verified
+  verifiedAt: timestamp('verified_at', { withTimezone: true }).defaultNow(),
+  // when a request was sent off to be checked, so the ones GitHub never got can be sent again
+  requestSentAt: timestamp('request_sent_at', { withTimezone: true }),
 })
 
 // ─── equipment (user-owned only) ───────────────────────────────────────────
