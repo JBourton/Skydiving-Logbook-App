@@ -32,7 +32,7 @@ The codebase is organised in four concentric layers, with imports allowed only i
 ```
 
 - **`domain/`** holds entities (`Jump`, `Tag`, `Equipment`, `DropZone`), value objects (`Altitude`, `FreefallDuration`), and pure functions encoding rules (currency calculation, British Skydiving progression requirements). It imports from nothing except itself and the standard library.
-- **`ports/`** holds TypeScript interfaces describing what the domain and app need from the outside world: an `OcrProvider`, a `JumpRepository`, an `AuthProvider`, a `StorageProvider`, a `NotificationProvider`.
+- **`ports/`** holds TypeScript interfaces describing what the domain and app need from the outside world: an `OcrProvider`, a `JumpRepository`, an `AuthProvider`, a `StorageProvider`, a `NotificationProvider`, and the `CatalogueRequestSink` that sends drop zone requests off to be checked.
 - **`adapters/`** holds concrete implementations of those interfaces. There is typically one production adapter per port (for example `adapters/db/drizzle-jump-repository.ts`) and one in-memory adapter (`adapters/memory/jump-repository.ts`) that the tests and demo mode share.
 - **`app/`** and **`components/`** are the Next.js routes and React UI. They consume `ports/` via a composition root and never import from `adapters/` directly.
 
@@ -65,6 +65,7 @@ Notable design choices:
 - **`tags` are user-owned.** A starter set, defined with the other tag rules (carry-over to the next jump and retirement suggestions) in `src/domain/tag-rules.ts`, is added from Settings today and will be added on first sign-in once auth exists. Users can rename, retire, delete, and add freely; a retired tag (`retired_at` set) is hidden from the jump form but stays on past jumps. Code never references tags by ID or name; always by `canonical_key` (e.g. `aff-1`, `fs`), which survives a rename.
 - **Licences, grades and sign-offs are dated rows.** `qualifications` holds each licence or grade held and `sign_offs` each checklist item an instructor has signed, both with an optional `jump_id` for the jump it was signed on (`ON DELETE SET NULL`, so deleting a jump never deletes an award). Codes are text checked by the domain instead of database enums, so a new grade needs no migration, and `awarded_on` is required, borrowing the sign-off jump's date when the real one is lost. [ADR 0003](adr/0003-progression-tables.md) has the reasoning. The `ProgressionRepository` port reads and writes them, and a jump link only lands on one of the user's own active jumps, the same rule tags and gear follow.
 - **A jump and its links are saved in one statement.** `JumpRepository.create` and `update` write `jump_tags` and `jump_equipment` in the same SQL statement as the jump, using data-modifying CTEs, so Postgres stores all of it or none of it. Neon's HTTP driver can't hold a transaction open, and a single statement doesn't need one. Nothing else writes those link tables, and the in-memory adapters share one store (`src/adapters/memory/store.ts`) for the same reason.
+- **Drop zones are one shared catalogue, and a request stays private until it's verified.** A missing drop zone can be requested from the jump form. It's saved straight away with `verified_at` null and `created_by_user_id` set to the requester, so only they see it (`listVisibleTo`), and a GitHub issue asks the maintainer to check it. Adding the `verified` label to that issue puts it in everyone's catalogue. `list()` is the verified catalogue alone. [ADR 0004](adr/0004-drop-zone-requests.md) has the reasoning.
 - **`jump_partners` references other users by `user_id` if they exist on the platform, otherwise stores a free-text name.** This is how the multi-user-ready model handles the "I jumped with a friend who isn't on the app" case.
 - **Photos are stored in object storage, not the database.** The `jump_photos` table holds R2 keys and metadata; bytes live in R2.
 
@@ -134,13 +135,13 @@ All paths are user-scoped. Signed URLs are generated server-side with short TTLs
 
 ## 7. Observability
 
-- **Logging.** All server-side logging goes through `src/lib/log.ts`, which wraps Pino. Logs are JSON-structured with request ID, user ID (when available), and a level. `console.log` is banned by convention (see `AGENTS.md`); a lint rule arrives with Biome.
+- **Logging.** All server-side logging goes through `src/lib/log.ts`, which writes one JSON object per line today and will wrap Pino later without its callers changing. Logs are JSON-structured with request ID, user ID (when available), and a level. `console.log` is banned by convention (see `AGENTS.md`); a lint rule arrives with Biome.
 - **Error tracking.** Sentry captures unhandled errors on both server and client. Source maps are uploaded on each deploy.
 - **Metrics.** Postponed to v2. The free tier of Better Stack or Axiom will be the target.
 
 ## 8. Deployment
 
-The default path is Vercel, which deploys by itself: a preview for every branch, and production whenever `main` changes. The CI workflow (`.github/workflows/ci.yml`) typechecks, tests and builds every pull request and every push to `main`, and `main` requires it to pass before a pull request can merge, so production only ever gets code that passed. Linting joins it once Biome is set up. Database migrations run as a separate, manually triggered workflow (`.github/workflows/migrate.yml`) against the production DB — never automatically on deploy. Its `DATABASE_URL` secret lives in a `production-database` environment, so no other workflow can read it.
+The default path is Vercel, which deploys by itself: a preview for every branch, and production whenever `main` changes. The CI workflow (`.github/workflows/ci.yml`) typechecks, tests and builds every pull request and every push to `main`, and `main` requires it to pass before a pull request can merge, so production only ever gets code that passed. Linting joins it once Biome is set up. Database migrations run as a separate, manually triggered workflow (`.github/workflows/migrate.yml`) against the production DB — never automatically on deploy. Its `DATABASE_URL` secret lives in a `production-database` environment, which only one other workflow uses: `.github/workflows/verify-drop-zone.yml` saves a requested drop zone when the maintainer adds the `verified` label to its issue ([ADR 0004](adr/0004-drop-zone-requests.md)).
 
 Two alternative deployments are kept current in case the primary host needs to change:
 
@@ -166,6 +167,8 @@ The `adr/` directory holds Architecture Decision Records — short markdown file
 Current ADRs:
 
 - [0001 — Ports and adapters architecture](adr/0001-ports-and-adapters.md)
+- [0002 — Auth.js v5 with JWT sessions for Microsoft Entra ID sign-in](adr/0002-auth-library.md)
 - [0003 — Progression tables](adr/0003-progression-tables.md)
+- [0004 — Drop zone requests, private until verified](adr/0004-drop-zone-requests.md)
 
 Add a new ADR whenever a decision is non-obvious, expensive to reverse or one a future maintainer (or a future you) might second-guess.

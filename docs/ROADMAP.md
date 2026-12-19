@@ -11,6 +11,11 @@ This is the running list of what's left to build, gathered from the frontend rev
 - [ ] Seed the `drop_zones` catalogue with UK drop zones & their coordinates; `pnpm db:add-drop-zone` adds them 1 at a time for now
 - [ ] Recreate & commit the remaining seed & smoke-test scripts; the migration, dev-user & drop-zone ones now live in `scripts/`
 - [ ] Replace each `getPreviewOnlyData()` field as its port lands, then delete the function
+- [ ] Switch drop zone requests on: create the GitHub App (Issues: read & write, this repository only), add the `drop-zone-request` & `verified` labels, & set `GITHUB_APP_ID` & `GITHUB_APP_PRIVATE_KEY` in Vercel as Production only & Sensitive (ADR 0004)
+- [ ] Merge duplicate drop zone requests when verifying, moving the 2nd request's jumps onto the 1st
+- [ ] Show a turned-down drop zone request as turned down, rather than still waiting to be checked
+- [ ] Offer "Not listed? Request it" on the scan review screen too
+- [ ] Name the columns in every repository's selects, as the drop zone one does, so a migration adding a column can't break live queries before the Migrate workflow runs
 - [x] Show archived jumps somewhere, with a way to bring them back
 
 ## Sign-in
@@ -38,7 +43,8 @@ This is the running list of what's left to build, gathered from the frontend rev
 - [ ] Set up Biome for linting & formatting, including a rule that flags repository methods without `userId`
 - [ ] Add Playwright tests for logging a jump & reviewing a scanned page
 - [x] Add a CI workflow that type-checks, tests & builds every pull request, plus a manual workflow for production migrations
-- [ ] Add structured logging (Pino) & Sentry
+- [ ] Add Pino behind `src/lib/log.ts` (it writes plain JSON lines for now) & Sentry
+- [ ] Run actionlint on the workflows in CI, alongside Biome
 - [ ] Consider pnpm's `minimumReleaseAge` setting, so new package versions have to age before they install. Until then `lucide-react` is pinned to an exact release over 2 weeks old
 - [ ] Decide whether to add a service worker. The install prompt & the offline notice are in, but nothing is cached, so the app doesn't work offline yet
 
@@ -64,6 +70,7 @@ This is the running list of what's left to build, gathered from the frontend rev
 
 ## Recently done
 
+- [x] Drop zone requests (ADR 0004): request a missing drop zone from the jump form, private to you until it's verified from its GitHub issue. Migration 0004, a `CatalogueRequestSink` port with GitHub App & in-memory adapters, a Drop zone requests section in Settings & a verify workflow
 - [x] The paper-ledger redesign: Fraunces, Plus Jakarta Sans & IBM Plex Mono, Lucide icons & an installable app manifest, with the progression screens restyled to match
 - [x] Opening heights judged jump by jump, by the licence held on each jump's date, in the logbook, on each jump's page, in the jump form & on the scan review
 - [x] Sign-offs take their jump's date straight away, with no default date to clear 1st

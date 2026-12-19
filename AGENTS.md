@@ -109,6 +109,7 @@ Never commit if `pnpm typecheck` fails.
 - **Using viewport breakpoints for components that live in columns.** Components like `JumpList` respond to their container (`@container` with `@4xl:` variants) so they work in a sidebar and full width alike.
 - **Writing to `jump_tags` or `jump_equipment` outside `JumpRepository`.** A jump's tags and gear are saved with the jump in one statement, by passing `tagIds` and `equipmentIds` to `create` or `update`. Writing the links separately brings back the half-saved jump this design removed.
 - **Importing `src/lib/jump-form.ts` into a client component.** It holds the Zod schema, so the browser would download Zod. Client components take form types and empty states from `src/lib/form-state.ts` instead.
+- **Listing drop zones for a user with `list()`.** `list()` is the verified catalogue alone. Anything a user sees reads `listVisibleTo(userId)`, which adds their own requests and nobody else's ([ADR 0004](docs/adr/0004-drop-zone-requests.md)).
 - **Writing tests that hit the network.** Use the in-memory adapters in `src/adapters/memory/`, or PGlite for the Drizzle contract tests. Never connect to Neon.
 
 ## 7. When to ask, when to act

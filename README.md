@@ -26,7 +26,7 @@ The landing page leads with the next jump number & a single button to log it, si
 
 ### Logging a jump in a few taps
 
-The form in the middle phone above carries over the drop zone, aircraft, heights & canopy from the previous jump, along with its discipline & event tags & the gear you used, so a typical entry is the jump number & a couple of taps. Common exit heights are a single tap, the delay can be estimated from the heights, & a warning appears straight away if the deploy height is at or below the minimum opening height for your licence.
+The form in the middle phone above carries over the drop zone, aircraft, heights & canopy from the previous jump, along with its discipline & event tags & the gear you used, so a typical entry is the jump number & a couple of taps. A drop zone that isn't listed can be requested from the form, & it's yours to log straight away while it waits to be checked. Common exit heights are a single tap, the delay can be estimated from the heights, & a warning appears straight away if the deploy height is at or below the minimum opening height for your licence.
 
 ### A logbook that reads like the paper one
 
@@ -93,6 +93,7 @@ To use a real database, remove `DATA_SOURCE` from `.env.local`, then add `DATABA
 | --- | --- | --- |
 | Logging, editing, archiving & deleting jumps | Built | Sticky defaults, 1-tap heights, live safety warnings, edit, archive or delete from the logbook, restore from Archived jumps; deleting renumbers the jumps after it |
 | Logbook, search & filters | Built | Paper-logbook columns on wide screens |
+| Drop zone requests | Built | Request a missing drop zone as you log. It's yours straight away & everyone's once verified from its GitHub issue (ADR 0004) |
 | Today, stats & year in review | Built | Currency, rolling totals, heatmap & personal bests |
 | Licence progression & currency | Built | Licences, grades & sign-offs are recorded in Settings & on Progress |
 | JSON backup | Built | `/api/export` |
@@ -169,10 +170,11 @@ docs/               # architecture, ADRs, diagrams, roadmap & screenshots
 | `pnpm db:migrate` | Applies pending migrations over Neon's HTTP transport |
 | `pnpm db:create-dev-user` | Creates a `users` row & prints its id for `DEV_USER_ID` |
 | `pnpm db:add-drop-zone` | Adds 1 drop zone to the global catalogue |
+| `pnpm db:verify-drop-zone` | Verifies a requested drop zone from its GitHub issue (the verify workflow runs it) |
 
-`pnpm test` runs 149 tests covering the British Skydiving rules, the logbook statistics & the repository contracts, which run against both adapters. Every tag rule, from the starter set to which tags carry over to the next jump & which old ones to suggest retiring, lives in `src/domain/tag-rules.ts`. Design tokens live in `src/app/globals.css`, & Tailwind's default palette & type scale are cleared so only the tokens can be used. If you're an AI coding assistant, read [AGENTS.md](AGENTS.md) 1st.
+`pnpm test` runs 261 tests covering the British Skydiving rules, the logbook statistics & the repository contracts, which run against both adapters. Every tag rule, from the starter set to which tags carry over to the next jump & which old ones to suggest retiring, lives in `src/domain/tag-rules.ts`. Design tokens live in `src/app/globals.css`, & Tailwind's default palette & type scale are cleared so only the tokens can be used. If you're an AI coding assistant, read [AGENTS.md](AGENTS.md) 1st.
 
-Every pull request & every push to `main` runs [CI](.github/workflows/ci.yml): typecheck, test & build. Vercel deploys a preview for every branch & production when `main` changes. Production migrations never run on a deploy: start the [Migrate production database](.github/workflows/migrate.yml) workflow by hand from the Actions tab, typing `production` to confirm.
+Every pull request & every push to `main` runs [CI](.github/workflows/ci.yml): typecheck, test & build. Vercel deploys a preview for every branch & production when `main` changes. Production migrations never run on a deploy: start the [Migrate production database](.github/workflows/migrate.yml) workflow by hand from the Actions tab, typing `production` to confirm. Adding the `verified` label to a drop zone request issue runs [Verify a requested drop zone](.github/workflows/verify-drop-zone.yml), which adds it to the catalogue.
 
 ## Licence
 
