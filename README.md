@@ -176,7 +176,7 @@ Every pull request & every push to `main` runs [CI](.github/workflows/ci.yml): t
 
 ## Licence
 
-TBD. The project will be source-available, & the licence file will be added before any third-party contribution is accepted. To report a vulnerability, please open a private security advisory on this repository.
+Released under the [MIT Licence](LICENSE), so the code can be used, modified & shared freely provided the copyright notice is kept. To report a vulnerability, please open a private security advisory on this repository.
 
 ## Acknowledgements
 
