@@ -8,6 +8,7 @@ import { currentLicence, gradesHeld, type LicenceAward, licenceOn, type Qualific
 import type { Tag } from '~/domain/tag'
 import { getCurrentUserId } from '~/lib/current-user'
 import type { PreviewOnlyData } from '~/lib/demo-data'
+import type { DropZoneOption } from '~/lib/form-state'
 import { equipmentKindLabels, todayIsoDate } from '~/lib/format'
 import { getPreviewOnlyData, getServices, isDemoMode } from '~/lib/services'
 
@@ -86,6 +87,11 @@ export async function loadLogbook(): Promise<LogbookView> {
         .sort((a, b) => b.jumpNumber - a.jumpNumber)
         .map((jump) => ({ jump, dropZoneName: dropZoneName(jump.dropZoneId), tagNames: tagNamesFor(jump.id), minimumOpeningFt: minimumOpeningHeightFt[licenceOn(qualifications, jump.date)] })),
   }
+}
+
+/** A drop zone as the jump form's picker needs it, so a request still waiting to be checked can be marked. */
+export function dropZoneOption(dropZone: DropZone): DropZoneOption {
+  return { id: dropZone.id, name: dropZone.name, country: dropZone.country, isVerified: dropZone.verifiedAt !== null }
 }
 
 /** Lifetime descents. The highest jump number wins, so a half-digitised logbook still counts right. */

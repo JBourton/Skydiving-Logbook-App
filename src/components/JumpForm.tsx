@@ -3,6 +3,7 @@
 import { AlertTriangle, Check } from 'lucide-react'
 import Link from 'next/link'
 import { useActionState, useState, type ReactNode } from 'react'
+import { DropZoneRequester } from '~/components/DropZoneRequester'
 import { GearIcon } from '~/components/GearIcon'
 import { deployAltitudeWarning, minimumOpeningHeightFt } from '~/domain/deploy-altitude'
 import { type LicenceAward, licenceOn } from '~/domain/qualification'
@@ -11,7 +12,7 @@ import { missingFields, type MissingJumpField } from '~/domain/jump-completeness
 import { estimateFreefallSeconds } from '~/domain/logbook-insights'
 import { type Tag, tagCategories } from '~/domain/tag'
 import { tagCategoryLabels, todayIsoDate } from '~/lib/format'
-import { emptyJumpFormState, type JumpFormField, type JumpFormState, type JumpFormValues } from '~/lib/form-state'
+import { type DropZoneOption, type DropZoneRequestResult, emptyJumpFormState, type JumpFormField, type JumpFormState, type JumpFormValues } from '~/lib/form-state'
 
 const formSettings = {
   quickExitAltitudesFt: [5000, 10000, 13000, 15000],
@@ -27,7 +28,9 @@ const missingFieldNames: Record<MissingJumpField, string> = {
 type JumpFormProps = {
   action: (state: JumpFormState, formData: FormData) => Promise<JumpFormState>
   initialValues: JumpFormValues
-  dropZones: ReadonlyArray<{ id: string; name: string; country: string }>
+  dropZones: readonly DropZoneOption[]
+  /** asks for a drop zone that isn't listed; left out, the form offers no "Not listed? Request it" */
+  requestDropZone?: (details: { name: string; country: string }) => Promise<DropZoneRequestResult>
   aircraftSuggestions: readonly string[]
   prefilledFromJumpNumber: number | null
   /** your dated licences, so the deploy warning uses the licence held on the jump's own date */
@@ -52,6 +55,7 @@ export function JumpForm({
   action,
   initialValues,
   dropZones,
+  requestDropZone,
   aircraftSuggestions,
   prefilledFromJumpNumber,
   licenceHistory = [],
@@ -64,11 +68,17 @@ export function JumpForm({
 }: JumpFormProps) {
   const [state, formAction, isSaving] = useActionState(action, emptyJumpFormState)
   const [values, setValues] = useState(initialValues)
+  const [dropZoneOptions, setDropZoneOptions] = useState(dropZones)
   const [selectedTagIds, setSelectedTagIds] = useState(() => new Set(initialTagIds))
   const [selectedEquipmentIds, setSelectedEquipmentIds] = useState(() => new Set(initialEquipmentIds))
   const toggleTag = (tagId: string) => setSelectedTagIds((current) => toggled(current, tagId))
   const toggleEquipment = (equipmentId: string) => setSelectedEquipmentIds((current) => toggled(current, equipmentId))
   const setField = (field: JumpFormField, value: string) => setValues((current) => ({ ...current, [field]: value }))
+  // a drop zone requested from here joins the list & is picked for this jump straight away
+  const pickRequestedDropZone = (dropZone: DropZoneOption) => {
+    setDropZoneOptions((current) => (current.some((option) => option.id === dropZone.id) ? current : [...current, dropZone].sort((a, b) => a.name.localeCompare(b.name))))
+    setField('dropZoneId', dropZone.id)
+  }
 
   const exitFt = toNumberOrNull(values.exitAltitudeFt)
   const deployFt = toNumberOrNull(values.deployAltitudeFt)
@@ -117,12 +127,13 @@ export function JumpForm({
         <Field label="Drop zone" field="dropZoneId" error={state.fieldErrors.dropZoneId} wide>
           <select {...fieldProps('dropZoneId')}>
             <option value="">Not recorded</option>
-            {dropZones.map((dropZone) => (
+            {dropZoneOptions.map((dropZone) => (
               <option key={dropZone.id} value={dropZone.id}>
-                {dropZone.name}, {dropZone.country}
+                {`${dropZone.name}, ${dropZone.country}${dropZone.isVerified ? '' : ' (waiting to be checked)'}`}
               </option>
             ))}
           </select>
+          {requestDropZone ? <DropZoneRequester requestDropZone={requestDropZone} dropZones={dropZoneOptions} onPicked={pickRequestedDropZone} /> : null}
         </Field>
 
         <Field label="Exit altitude (ft)" field="exitAltitudeFt" error={state.fieldErrors.exitAltitudeFt} wide>

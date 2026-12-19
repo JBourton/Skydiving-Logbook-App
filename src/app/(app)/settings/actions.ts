@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation'
 import { DuplicateQualificationError, signedOnFrom } from '~/domain/qualification'
 import { DuplicateTagNameError, type Tag } from '~/domain/tag'
 import { getCurrentUserId } from '~/lib/current-user'
+import { sendUnsentDropZoneRequests } from '~/lib/drop-zone-requests'
 import { parseAwardForm } from '~/lib/progression-form'
 import { getServices } from '~/lib/services'
 import { addMissingStarterTags } from '~/lib/starter-tags'
@@ -107,4 +108,14 @@ export async function removeQualificationAction(qualificationId: string): Promis
   const userId = await getCurrentUserId()
   const removed = await getServices().progressionRepository.removeQualification(userId, qualificationId)
   backToLicence(removed ? 'removed' : 'not-found')
+}
+
+// ─── drop zone requests ──────────────────────────────────────────────────────
+
+// Settings' "Send again", for requests that couldn't reach GitHub when they were made (ADR 0004)
+export async function sendDropZoneRequestsAgainAction(): Promise<void> {
+  const userId = await getCurrentUserId()
+  const { sentCount, unsentCount } = await sendUnsentDropZoneRequests(getServices(), userId)
+  revalidatePath('/', 'layout')
+  redirect(`/settings?requests=${unsentCount > 0 ? 'still-unsent' : `sent-${sentCount}`}#drop-zone-requests`)
 }

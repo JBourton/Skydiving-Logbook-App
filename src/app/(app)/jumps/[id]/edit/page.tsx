@@ -1,11 +1,11 @@
 import { ArrowLeft } from 'lucide-react'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
-import { updateJumpAction } from '~/app/(app)/jumps/actions'
+import { requestDropZoneAction, updateJumpAction } from '~/app/(app)/jumps/actions'
 import { JumpForm } from '~/components/JumpForm'
 import { PageHeader, TextLink } from '~/components/Primitives'
 import { toJumpFormValues } from '~/lib/jump-form'
-import { equipmentOption, licenceHistoryFor, loadLogbook } from '~/lib/logbook-view'
+import { dropZoneOption, equipmentOption, licenceHistoryFor, loadLogbook } from '~/lib/logbook-view'
 
 type EditJumpPageProps = { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }
 
@@ -36,7 +36,8 @@ export default async function EditJumpPage({ params, searchParams }: EditJumpPag
       <JumpForm
         action={updateJumpAction.bind(null, jump.id, cameFromLogbook ? 'logbook' : 'jump')}
         initialValues={toJumpFormValues(jump)}
-        dropZones={view.dropZones.map(({ id: dropZoneId, name, country }) => ({ id: dropZoneId, name, country }))}
+        dropZones={view.dropZones.map(dropZoneOption)}
+        requestDropZone={requestDropZoneAction}
         aircraftSuggestions={aircraftSuggestions}
         tags={view.tags
           .filter((tag) => tag.retiredAt === null || tagIdsOnThisJump.has(tag.id))

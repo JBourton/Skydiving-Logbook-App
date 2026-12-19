@@ -2,10 +2,16 @@
 
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
+import { after } from 'next/server'
+import { dropZoneRequestSettings } from '~/domain/drop-zone'
 import { DuplicateJumpNumberError, type NewJump } from '~/domain/jump'
 import { getCurrentUserId } from '~/lib/current-user'
-import type { JumpFormState, ReviewSaveState } from '~/lib/form-state'
+import { parseDropZoneRequest } from '~/lib/drop-zone-request-form'
+import { requestDropZone, sendUnsentDropZoneRequests } from '~/lib/drop-zone-requests'
+import type { DropZoneRequestResult, JumpFormState, ReviewSaveState } from '~/lib/form-state'
 import { parseJumpForm } from '~/lib/jump-form'
+import { log } from '~/lib/log'
+import { dropZoneOption } from '~/lib/logbook-view'
 import { getServices } from '~/lib/services'
 
 // server actions for the logbook routes (/jumps/new, /jumps/[id] & /jumps/import). Each one gets
@@ -20,6 +26,29 @@ async function unknownDropZoneError(userId: string, dropZoneId: string | null | 
   if (!dropZoneId) return null
   const dropZones = await getServices().dropZoneRepository.listVisibleTo(userId)
   return dropZones.some((dropZone) => dropZone.id === dropZoneId) ? null : 'Pick a drop zone from the list'
+}
+
+// the jump form's "Not listed? Request it" (ADR 0004). The drop zone is saved & picked straight away, &
+// its GitHub issue gets opened after the response, so a slow or unreachable GitHub never holds the form up
+export async function requestDropZoneAction(input: { name: string; country: string }): Promise<DropZoneRequestResult> {
+  const userId = await getCurrentUserId()
+  const parsed = parseDropZoneRequest(input)
+  if (!parsed.ok) return { outcome: 'invalid', fieldErrors: parsed.fieldErrors }
+
+  const outcome = await requestDropZone(getServices(), userId, parsed.details)
+  if (outcome.kind === 'limit-reached') return { outcome: 'limit-reached', maxRequestsPerDay: dropZoneRequestSettings.maxRequestsPerDay }
+
+  if (outcome.kind === 'requested') after(() => sendRequestsInBackground(userId))
+  return { outcome: outcome.kind, dropZone: dropZoneOption(outcome.dropZone) }
+}
+
+// this runs after the response, where nobody's waiting to see an error, so anything that goes wrong is logged
+async function sendRequestsInBackground(userId: string): Promise<void> {
+  try {
+    await sendUnsentDropZoneRequests(getServices(), userId)
+  } catch (sendRequestsError) {
+    log.error('sending drop zone requests failed', { error: sendRequestsError })
+  }
 }
 
 export async function createJumpAction(_previousState: JumpFormState, formData: FormData): Promise<JumpFormState> {

@@ -9,12 +9,14 @@ import {
   removeQualificationAction,
   renameTagAction,
   retireTagsAction,
+  sendDropZoneRequestsAgainAction,
   setTagRetiredAction,
 } from '~/app/(app)/settings/actions'
 import { signOutAction } from '~/app/(marketing)/login/actions'
 import { PWAInstallButton } from '~/components/PWAInstall'
 import { PageHeader, Section, TextLink } from '~/components/Primitives'
 import { ThemeToggle } from '~/components/ThemeToggle'
+import { type DropZoneRequest, unsentRequests } from '~/domain/drop-zone'
 import { gradeCodes, gradeNames, isGradeCode, licenceCodes, prerequisiteWarnings } from '~/domain/progression'
 import type { Qualification } from '~/domain/qualification'
 import { type Tag, tagCategories } from '~/domain/tag'
@@ -22,6 +24,7 @@ import { missingStarterTags, tagRuleSettings, tagsToSuggestRetiring } from '~/do
 import { getCurrentUserLabel } from '~/lib/current-user'
 import { formatDate, pluralise, tagCategoryLabels } from '~/lib/format'
 import { type LogbookView, loadLogbook, progressionSnapshotFor, signedOnJumpText, tagLastUsedOn } from '~/lib/logbook-view'
+import { getServices } from '~/lib/services'
 
 export const metadata: Metadata = { title: 'Settings' }
 
@@ -34,7 +37,9 @@ export default async function SettingsPage({ searchParams }: { searchParams: Sea
   const params = await searchParams
   const tagStatus = String((Array.isArray(params.tags) ? params.tags[0] : params.tags) ?? '')
   const licenceStatus = String((Array.isArray(params.licence) ? params.licence[0] : params.licence) ?? '')
+  const requestStatus = String((Array.isArray(params.requests) ? params.requests[0] : params.requests) ?? '')
   const view = await loadLogbook()
+  const dropZoneRequests = await getServices().dropZoneRepository.listRequestsBy(view.userId)
   const theme = (await cookies()).get('theme')?.value === 'dark' ? 'dark' : 'light'
 
   return (
@@ -51,6 +56,8 @@ export default async function SettingsPage({ searchParams }: { searchParams: Sea
       <LicenceSettings view={view} status={licenceStatus} />
 
       <TagSettings view={view} status={tagStatus} />
+
+      <DropZoneRequestSettings requests={dropZoneRequests} status={requestStatus} />
 
       <Section title="Export & backup" description="Your logbook is yours. The JSON backup has every jump and the drop zones they reference.">
         <div className="flex flex-wrap gap-3">
@@ -395,6 +402,72 @@ async function AccountSettings({ isDemo }: { isDemo: boolean }) {
         <form action={signOutAction} className="mt-5">
           <button type="submit" className={quietButton}>
             Sign out
+          </button>
+        </form>
+      ) : null}
+    </Section>
+  )
+}
+
+// ─── drop zone requests (ADR 0004) ─────────────────────────────────────────
+
+const dropZoneRequestStatusLabels = {
+  verified: 'In the catalogue',
+  sent: 'Waiting to be checked',
+  unsent: 'Not sent yet',
+}
+
+function dropZoneRequestStatus(request: DropZoneRequest): keyof typeof dropZoneRequestStatusLabels {
+  if (request.dropZone.verifiedAt !== null) return 'verified'
+  return request.sentAt === null ? 'unsent' : 'sent'
+}
+
+function dropZoneRequestMessage(status: string): { text: string; isProblem: boolean } | null {
+  if (status === 'still-unsent') return { text: "Couldn't send them to be checked just now. They're saved and still yours to use, so try again later.", isProblem: true }
+  const sentMatch = /^sent-(\d+)$/.exec(status)
+  if (!sentMatch) return null
+  const sentCount = Number(sentMatch[1])
+  if (sentCount === 0) return { text: 'Nothing was waiting to be sent.', isProblem: false }
+  return { text: `Sent ${pluralise(sentCount, 'request')}, so ${sentCount === 1 ? "it's" : "they're"} waiting to be checked.`, isProblem: false }
+}
+
+// your own requests & where each one's got to. Sending normally happens by itself, so the button only
+// shows up for requests GitHub couldn't take at the time
+function DropZoneRequestSettings({ requests, status }: { requests: readonly DropZoneRequest[]; status: string }) {
+  const message = dropZoneRequestMessage(status)
+  const hasUnsent = unsentRequests(requests).length > 0
+
+  return (
+    <Section id="drop-zone-requests" title="Drop zone requests" description="Drop zones you've asked to be added. You can log jumps at one straight away, and only you see it until it's been checked.">
+      {message ? (
+        <p role="status" className={`mb-6 rounded-control border px-4 py-3 font-semibold ${message.isProblem ? 'border-caution/35 bg-caution-soft text-caution' : 'border-line bg-haze text-ink'}`}>
+          {message.text}
+        </p>
+      ) : null}
+
+      {requests.length > 0 ? (
+        <ul className="max-w-[44rem] divide-y divide-line border-t border-line">
+          {requests.map((request) => {
+            const requestStatus = dropZoneRequestStatus(request)
+            return (
+              <li key={request.dropZone.id} className="flex min-h-12 items-center justify-between gap-4 px-2 py-2.5">
+                <span>
+                  <span className="font-semibold text-ink">{request.dropZone.name}</span>
+                  <span className="block text-meta text-ink-soft">{request.dropZone.country}</span>
+                </span>
+                <span className={`shrink-0 text-meta font-semibold ${requestStatus === 'unsent' ? 'text-caution' : 'text-ink-soft'}`}>{dropZoneRequestStatusLabels[requestStatus]}</span>
+              </li>
+            )
+          })}
+        </ul>
+      ) : (
+        <p className="max-w-[44rem] text-ink-soft">Nothing requested yet. When a drop zone isn't in the list as you log a jump, choose “Not listed? Request it” under the drop zone.</p>
+      )}
+
+      {hasUnsent ? (
+        <form action={sendDropZoneRequestsAgainAction} className="mt-5">
+          <button type="submit" className={quietButton}>
+            Send again
           </button>
         </form>
       ) : null}
