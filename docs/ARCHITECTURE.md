@@ -117,6 +117,8 @@ Two layers guard a private route, and only one of them is real. The proxy checks
 
 While the app is single-user, the Entra App Registration is restricted to one tenant and one user object ID via a server-side allowlist (`AUTH_ALLOWED_USER_IDS`, a comma-separated list of Entra object ids). Leaving it unset is the one change required to open the app to multi-user, and even then the App Registration is single-tenant, so "unset" means the maintainer's own tenant rather than the internet.
 
+Entra only accepts callbacks on registered redirect URIs, and only the production domain is registered. Vercel also serves every production deployment on a URL of its own, so the proxy sends any production visit on another host to the production domain (`src/lib/canonical-host.ts`) before sign-in can start there. Previews keep their own URLs, since they run on sample data with no sign-in.
+
 Why Entra: it's the dominant enterprise identity provider, the OIDC implementation is standard, and the credentials transfer cleanly to any future job in a Microsoft-shop environment.
 
 ## 6. Storage layout
