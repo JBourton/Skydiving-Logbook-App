@@ -52,7 +52,7 @@ export async function loadLogbook(): Promise<LogbookView> {
   const { jumpRepository, dropZoneRepository, tagRepository, equipmentRepository, progressionRepository } = getServices()
   const [jumps, dropZones, tags, tagsByJump, equipment, equipmentByJump, qualifications, signOffs] = await Promise.all([
     jumpRepository.listByUser(userId),
-    dropZoneRepository.list(),
+    dropZoneRepository.listVisibleTo(userId),
     tagRepository.listByUser(userId),
     tagRepository.tagsByJump(userId),
     equipmentRepository.listByUser(userId),
@@ -95,7 +95,7 @@ export type ArchivedJumpRow = { jump: Jump; dropZoneName: string | null }
 export async function loadArchivedJumps(): Promise<ArchivedJumpRow[]> {
   const userId = await getCurrentUserId()
   const { jumpRepository, dropZoneRepository } = getServices()
-  const [archivedJumps, dropZones] = await Promise.all([jumpRepository.listArchivedByUser(userId), dropZoneRepository.list()])
+  const [archivedJumps, dropZones] = await Promise.all([jumpRepository.listArchivedByUser(userId), dropZoneRepository.listVisibleTo(userId)])
   const dropZoneNames = new Map(dropZones.map((dropZone) => [dropZone.id, dropZone.name]))
   return archivedJumps.map((jump) => ({ jump, dropZoneName: jump.dropZoneId === null ? null : (dropZoneNames.get(jump.dropZoneId) ?? null) }))
 }

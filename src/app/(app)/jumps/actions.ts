@@ -15,9 +15,10 @@ function idsFrom(formData: FormData, field: 'tagIds' | 'equipmentIds'): string[]
   return formData.getAll(field).filter((value): value is string => typeof value === 'string')
 }
 
-async function unknownDropZoneError(dropZoneId: string | null | undefined): Promise<string | null> {
+// a jump can only point at a drop zone this user can see: the catalogue, or 1 they requested themselves
+async function unknownDropZoneError(userId: string, dropZoneId: string | null | undefined): Promise<string | null> {
   if (!dropZoneId) return null
-  const dropZones = await getServices().dropZoneRepository.list()
+  const dropZones = await getServices().dropZoneRepository.listVisibleTo(userId)
   return dropZones.some((dropZone) => dropZone.id === dropZoneId) ? null : 'Pick a drop zone from the list'
 }
 
@@ -26,7 +27,7 @@ export async function createJumpAction(_previousState: JumpFormState, formData: 
   const parsed = parseJumpForm(Object.fromEntries(formData))
   if ('state' in parsed) return parsed.state
 
-  const dropZoneError = await unknownDropZoneError(parsed.newJump.dropZoneId)
+  const dropZoneError = await unknownDropZoneError(userId, parsed.newJump.dropZoneId)
   if (dropZoneError) return { formError: null, fieldErrors: { dropZoneId: dropZoneError } }
 
   try {
@@ -48,7 +49,7 @@ export async function updateJumpAction(jumpId: string, afterSave: 'jump' | 'logb
   const parsed = parseJumpForm(Object.fromEntries(formData))
   if ('state' in parsed) return parsed.state
 
-  const dropZoneError = await unknownDropZoneError(parsed.newJump.dropZoneId)
+  const dropZoneError = await unknownDropZoneError(userId, parsed.newJump.dropZoneId)
   if (dropZoneError) return { formError: null, fieldErrors: { dropZoneId: dropZoneError } }
 
   try {

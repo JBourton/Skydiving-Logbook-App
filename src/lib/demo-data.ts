@@ -40,11 +40,11 @@ export const emptyPreviewOnlyData: PreviewOnlyData = {
 const createdAt = new Date('2026-05-12T09:00:00Z')
 
 export const demoDropZones: DropZone[] = [
-  { id: 'dz-hinton', name: 'Hinton Skydiving Centre', country: 'United Kingdom', latitude: 52.028, longitude: -1.206, iataCode: null, createdByUserId: null, createdAt },
-  { id: 'dz-langar', name: 'Skydive Langar', country: 'United Kingdom', latitude: 52.891, longitude: -0.906, iataCode: null, createdByUserId: null, createdAt },
-  { id: 'dz-tilstock', name: 'Skydive Tilstock', country: 'United Kingdom', latitude: 52.931, longitude: -2.65, iataCode: null, createdByUserId: null, createdAt },
-  { id: 'dz-hibaldstow', name: 'Skydive Hibaldstow', country: 'United Kingdom', latitude: 53.495, longitude: -0.519, iataCode: null, createdByUserId: null, createdAt },
-  { id: 'dz-empuriabrava', name: 'Skydive Empuriabrava', country: 'Spain', latitude: 42.259, longitude: 3.11, iataCode: null, createdByUserId: null, createdAt },
+  { id: 'dz-hinton', name: 'Hinton Skydiving Centre', country: 'United Kingdom', latitude: 52.028, longitude: -1.206, iataCode: null, createdByUserId: null, createdAt, verifiedAt: createdAt },
+  { id: 'dz-langar', name: 'Skydive Langar', country: 'United Kingdom', latitude: 52.891, longitude: -0.906, iataCode: null, createdByUserId: null, createdAt, verifiedAt: createdAt },
+  { id: 'dz-tilstock', name: 'Skydive Tilstock', country: 'United Kingdom', latitude: 52.931, longitude: -2.65, iataCode: null, createdByUserId: null, createdAt, verifiedAt: createdAt },
+  { id: 'dz-hibaldstow', name: 'Skydive Hibaldstow', country: 'United Kingdom', latitude: 53.495, longitude: -0.519, iataCode: null, createdByUserId: null, createdAt, verifiedAt: createdAt },
+  { id: 'dz-empuriabrava', name: 'Skydive Empuriabrava', country: 'Spain', latitude: 42.259, longitude: 3.11, iataCode: null, createdByUserId: null, createdAt, verifiedAt: createdAt },
 ]
 
 const aircraftByDropZone: Record<string, string> = {
