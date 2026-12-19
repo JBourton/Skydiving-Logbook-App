@@ -86,11 +86,18 @@ export async function deleteJumpAction(jumpId: string): Promise<void> {
   redirect('/jumps')
 }
 
-// the logbook's own archive & delete buttons. Same as above, but no redirect, so the row drops out &
-// your search & filters stay as they were.
+// the buttons on the logbook's rows & the Archived jumps screen. Same as above, but no redirect, so the
+// row drops out & your search & filters stay as they were.
 export async function archiveJumpFromLogbookAction(jumpId: string): Promise<void> {
   const userId = await getCurrentUserId()
   await getServices().jumpRepository.archive(userId, jumpId)
+  revalidatePath('/', 'layout')
+}
+
+// back as it was, number, tags & gear included
+export async function restoreJumpAction(jumpId: string): Promise<void> {
+  const userId = await getCurrentUserId()
+  await getServices().jumpRepository.restore(userId, jumpId)
   revalidatePath('/', 'layout')
 }
 

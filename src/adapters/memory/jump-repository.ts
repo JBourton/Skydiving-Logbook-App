@@ -81,6 +81,25 @@ export class InMemoryJumpRepository implements JumpRepository {
     return { ...archived }
   }
 
+  async listArchivedByUser(userId: string): Promise<Jump[]> {
+    const archivedTime = (jump: Jump) => jump.archivedAt?.getTime() ?? 0
+    return this.store.jumps
+      .filter((jump) => jump.userId === userId && jump.archivedAt !== null)
+      .sort((a, b) => archivedTime(b) - archivedTime(a) || b.jumpNumber - a.jumpNumber)
+      .map((jump) => ({ ...jump }))
+  }
+
+  async restore(userId: string, id: string): Promise<Jump | null> {
+    const index = this.store.jumps.findIndex((jump) => jump.userId === userId && jump.id === id)
+    const existing = this.store.jumps[index]
+    if (!existing) return null
+    if (existing.archivedAt === null) return { ...existing }
+
+    const restored: Jump = { ...existing, archivedAt: null, updatedAt: new Date() }
+    this.store.jumps[index] = restored
+    return { ...restored }
+  }
+
   async deletePermanently(userId: string, id: string): Promise<Jump | null> {
     const deleted = this.store.jumps.find((jump) => jump.userId === userId && jump.id === id)
     if (!deleted) return null

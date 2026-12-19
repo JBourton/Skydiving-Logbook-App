@@ -6,7 +6,7 @@ import { ButtonLink, EmptyState, PageHeader, TextLink } from '~/components/Primi
 import { monthOf } from '~/domain/calendar-date'
 import type { Jump } from '~/domain/jump'
 import { formatMonth, pluralise } from '~/lib/format'
-import { type LogbookView, loadLogbook, totalJumpCount } from '~/lib/logbook-view'
+import { archivedJumpCount, type LogbookView, loadLogbook, totalJumpCount } from '~/lib/logbook-view'
 
 export const metadata: Metadata = { title: 'Logbook' }
 
@@ -40,7 +40,7 @@ function matchesFilters(jump: Jump, filters: LogbookFilters, view: LogbookView):
 
 export default async function LogbookPage({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams
-  const view = await loadLogbook()
+  const [view, archivedCount] = await Promise.all([loadLogbook(), archivedJumpCount()])
   const filters = readFilters(params)
   const isFiltered = Object.values(filters).some(Boolean)
   const matchingJumps = view.jumps.filter((jump) => matchesFilters(jump, filters, view))
@@ -51,7 +51,7 @@ export default async function LogbookPage({ searchParams }: { searchParams: Sear
     <>
       <PageHeader
         title="Logbook"
-        lede={firstJump ? `${pluralise(totalJumpCount(view.jumps), 'jump')} since ${formatMonth(monthOf(firstJump.date))}.` : undefined}
+        lede={<LogbookSummary view={view} archivedCount={archivedCount} />}
       >
         <ButtonLink href="/jumps/new">
           <PenLine className="h-4 w-4" aria-hidden="true" />
@@ -145,5 +145,19 @@ function Filters({ filters, isFiltered, view }: { filters: LogbookFilters; isFil
         </div>
       </form>
     </details>
+  )
+}
+
+// "63 jumps since April 2025." & once anything's archived, a quiet link to it: "… · 2 archived"
+function LogbookSummary({ view, archivedCount }: { view: LogbookView; archivedCount: number }) {
+  const firstJump = view.jumps[0]
+  const jumpSummary = firstJump ? `${pluralise(totalJumpCount(view.jumps), 'jump')} since ${formatMonth(monthOf(firstJump.date))}` : null
+  if (archivedCount === 0) return jumpSummary ? `${jumpSummary}.` : null
+
+  return (
+    <>
+      {jumpSummary ? `${jumpSummary} · ` : null}
+      <TextLink href="/jumps/archived">{archivedCount} archived</TextLink>
+    </>
   )
 }

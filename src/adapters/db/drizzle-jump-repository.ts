@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, inArray, isNull, max, notInArray, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, max, notInArray, sql } from 'drizzle-orm'
 import { type Database, isUniqueViolation, isUuid } from '~/adapters/db/postgres'
 import { equipment, jumpEquipment, jumpTags, jumps, tags } from '~/adapters/db/schema'
 import {
@@ -234,6 +234,35 @@ export class DrizzleJumpRepository implements JumpRepository {
       .where(and(eq(jumps.userId, userId), eq(jumps.id, id)))
       .limit(1)
 
+    return existing ? toJump(existing) : null
+  }
+
+  async listArchivedByUser(userId: string): Promise<Jump[]> {
+    const rows = await this.db
+      .select()
+      .from(jumps)
+      .where(and(eq(jumps.userId, userId), isNotNull(jumps.archivedAt)))
+      .orderBy(desc(jumps.archivedAt), desc(jumps.jumpNumber))
+
+    return rows.map(toJump)
+  }
+
+  async restore(userId: string, id: string): Promise<Jump | null> {
+    if (!isUuid(id)) return null
+
+    const [restored] = await this.db
+      .update(jumps)
+      .set({ archivedAt: null, updatedAt: new Date() })
+      .where(and(eq(jumps.userId, userId), eq(jumps.id, id), isNotNull(jumps.archivedAt)))
+      .returning()
+    if (restored) return toJump(restored)
+
+    // nothing to restore, either because it isn't archived (so I return it as it is) or it isn't theirs
+    const [existing] = await this.db
+      .select()
+      .from(jumps)
+      .where(and(eq(jumps.userId, userId), eq(jumps.id, id)))
+      .limit(1)
     return existing ? toJump(existing) : null
   }
 
