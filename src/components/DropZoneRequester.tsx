@@ -13,6 +13,10 @@ type DropZoneRequesterProps = {
   requestDropZone: (details: { name: string; country: string }) => Promise<DropZoneRequestResult>
   dropZones: readonly DropZoneOption[]
   onPicked: (dropZone: DropZoneOption) => void
+  /** the name to start from, such as what a scanned page says */
+  initialName?: string
+  /** the picker to move back to once a drop zone is picked, where a page has more than 1 */
+  pickerId?: string
 }
 
 // the country used most often comes 1st, so the usual one is already filled in
@@ -28,10 +32,10 @@ function pickedMessage(result: DropZoneRequestResult | null): string | null {
   return null
 }
 
-export function DropZoneRequester({ requestDropZone, dropZones, onPicked }: DropZoneRequesterProps) {
+export function DropZoneRequester({ requestDropZone, dropZones, onPicked, initialName = '', pickerId = 'dropZoneId' }: DropZoneRequesterProps) {
   const countries = countriesByUse(dropZones)
   const [isOpen, setIsOpen] = useState(false)
-  const [name, setName] = useState('')
+  const [name, setName] = useState(initialName)
   const [country, setCountry] = useState(countries[0] ?? '')
   const [result, setResult] = useState<DropZoneRequestResult | null>(null)
   const [isRequesting, startRequesting] = useTransition()
@@ -47,7 +51,7 @@ export function DropZoneRequester({ requestDropZone, dropZones, onPicked }: Drop
       setIsOpen(false)
       setName('')
       // back to the picker, which now shows the drop zone just picked
-      document.getElementById('dropZoneId')?.focus()
+      document.getElementById(pickerId)?.focus()
     })
   }
 

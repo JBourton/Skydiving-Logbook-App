@@ -23,7 +23,6 @@ export type PreviewOnlyData = {
   isSample: boolean
   partnersByJumpId: ReadonlyMap<string, string[]>
   weatherByJumpId: ReadonlyMap<string, WeatherSnapshot>
-  importSample: { pageLabel: string; drafts: JumpDraft[] } | null
   customGoals: Array<{ label: string; done: boolean }>
 }
 
@@ -31,7 +30,6 @@ export const emptyPreviewOnlyData: PreviewOnlyData = {
   isSample: false,
   partnersByJumpId: new Map(),
   weatherByJumpId: new Map(),
-  importSample: null,
   customGoals: [],
 }
 
@@ -361,7 +359,6 @@ export function buildDemoLogbook(today: string): {
       isSample: true,
       partnersByJumpId: new Map(generated.filter((entry) => entry.partners.length > 0).map((entry) => [entry.jump.id, entry.partners])),
       weatherByJumpId: new Map(generated.map((entry) => [entry.jump.id, entry.weather])),
-      importSample: { pageLabel: 'Logbook page 11', drafts: demoImportDrafts(lastJump) },
       customGoals: [
         { label: 'Sit-fly in the tunnel before FF1 training', done: false },
         { label: 'Fly a canopy course at a boogie', done: false },

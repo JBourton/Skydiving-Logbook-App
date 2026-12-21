@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { after } from 'next/server'
 import { dropZoneRequestSettings } from '~/domain/drop-zone'
-import { DuplicateJumpNumberError, type NewJump } from '~/domain/jump'
+import { DuplicateJumpNumberError } from '~/domain/jump'
 import { logbookPagePhotoSettings } from '~/domain/logbook-page'
 import { getCurrentUserId } from '~/lib/current-user'
 import { parseDropZoneRequest } from '~/lib/drop-zone-request-form'
@@ -14,6 +14,7 @@ import { parseJumpForm, toJumpFormValues } from '~/lib/jump-form'
 import { log } from '~/lib/log'
 import { discardLogbookPage, pageScanningServices, readLogbookPage } from '~/lib/logbook-scans'
 import { dropZoneOption } from '~/lib/logbook-view'
+import { checkReviewedJumps } from '~/lib/reviewed-jumps'
 import { getServices } from '~/lib/services'
 import { PageReaderBusyError } from '~/ports/ocr-provider'
 
@@ -176,30 +177,13 @@ export async function discardLogbookPageAction(pageId: string): Promise<void> {
 
 export async function saveReviewedJumpsAction(_previousState: ReviewSaveState, formData: FormData): Promise<ReviewSaveState> {
   const userId = await getCurrentUserId()
+  const services = getServices()
   const submittedDrafts: unknown = JSON.parse(String(formData.get('drafts') ?? '[]'))
-  if (!Array.isArray(submittedDrafts) || submittedDrafts.length === 0) {
-    return { formError: 'Tick at least 1 jump to save.', errorsByDraft: {} }
-  }
+  const checked = await checkReviewedJumps(services, userId, String(formData.get('pageId') ?? ''), submittedDrafts)
+  if (checked.kind === 'refused') return checked.state
 
-  // validate every ticked draft before saving any, so a bad row never leaves half a page saved
-  const errorsByDraft: ReviewSaveState['errorsByDraft'] = {}
-  const jumpsToSave: Array<{ position: number; newJump: NewJump }> = []
-  submittedDrafts.forEach((draft: { position: number; values: Record<string, unknown> }) => {
-    const parsed = parseJumpForm(draft.values)
-    if ('state' in parsed) errorsByDraft[draft.position] = parsed.state.fieldErrors
-    else jumpsToSave.push({ position: draft.position, newJump: parsed.newJump })
-  })
-
-  const { jumpRepository } = getServices()
-  const existingNumbers = new Set((await jumpRepository.listByUser(userId)).map((jump) => jump.jumpNumber))
-  for (const { position, newJump } of jumpsToSave) {
-    if (existingNumbers.has(newJump.jumpNumber)) errorsByDraft[position] = { jumpNumber: `Jump ${newJump.jumpNumber} is already in your logbook` }
-    existingNumbers.add(newJump.jumpNumber)
-  }
-  if (Object.keys(errorsByDraft).length > 0) return { formError: 'Some jumps need another look before saving.', errorsByDraft }
-
-  for (const { newJump } of jumpsToSave) await jumpRepository.create(userId, newJump)
+  for (const newJump of checked.jumps) await services.jumpRepository.create(userId, newJump)
 
   revalidatePath('/', 'layout')
-  redirect(`/jumps?saved=${Math.max(...jumpsToSave.map((entry) => entry.newJump.jumpNumber))}`)
+  redirect(`/jumps?saved=${Math.max(...checked.jumps.map((newJump) => newJump.jumpNumber))}`)
 }

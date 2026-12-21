@@ -46,7 +46,8 @@ export const jumpFormSchema = z
     canopySizeFt2: optionalWholeNumber('Canopy size', 50, 400),
     description: optionalText(2000),
     authoriser: optionalText(120),
-    ocrSourceId: optionalText(64),
+    // no ocrSourceId on purpose: which page a jump came from is set by the server, from a page it has
+    // checked is this user's, & never taken from a form (ADR 0005)
   })
   .refine(
     (jump) => jump.exitAltitudeFt === null || jump.deployAltitudeFt === null || jump.deployAltitudeFt < jump.exitAltitudeFt,
