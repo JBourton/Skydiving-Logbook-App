@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next'
 import { Fraunces, IBM_Plex_Mono, Plus_Jakarta_Sans } from 'next/font/google'
 import { cookies } from 'next/headers'
 import type { ReactNode } from 'react'
+import { Analytics } from '@vercel/analytics/next'
 import { OfflineIndicator } from '~/components/PWAInstall'
 import './globals.css'
 
@@ -67,6 +68,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       <body>
         {children}
         <OfflineIndicator />
+        <Analytics />
       </body>
     </html>
   )
