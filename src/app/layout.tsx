@@ -1,3 +1,5 @@
+import { Analytics } from '@vercel/analytics/next'
+import { SpeedInsights } from '@vercel/speed-insights/next'
 import type { Metadata, Viewport } from 'next'
 import { Fraunces, IBM_Plex_Mono, Plus_Jakarta_Sans } from 'next/font/google'
 import { cookies } from 'next/headers'
@@ -57,6 +59,9 @@ export const viewport: Viewport = {
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const theme = (await cookies()).get('theme')?.value === 'dark' ? 'dark' : 'light'
+  // Vercel sets VERCEL on its own builds & servers, so `pnpm dev` & any other host leave these 2 out,
+  // rather than logging debug noise locally or asking for /_vercel/ scripts that don't exist elsewhere
+  const hostedOnVercel = process.env.VERCEL === '1'
 
   return (
     <html
@@ -67,6 +72,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       <body>
         {children}
         <OfflineIndicator />
+        {hostedOnVercel && <Analytics />}
+        {hostedOnVercel && <SpeedInsights />}
       </body>
     </html>
   )

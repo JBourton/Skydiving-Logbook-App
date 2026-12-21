@@ -135,6 +135,7 @@ This diagram zooms in on the code itself. On the left, imports only ever point d
 | Validation | Zod, at the app boundary | |
 | Tests | Vitest, with Playwright planned | |
 | Hosting | Vercel Hobby | Cloudflare Pages, Azure Static Web Apps |
+| Analytics | Vercel Web Analytics & Speed Insights | Cloudflare Web Analytics, Plausible |
 
 ### Project structure
 
