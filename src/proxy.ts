@@ -30,6 +30,7 @@ export default function proxy(request: NextRequest): NextResponse {
 }
 
 export const config = {
-  // everything except Next's own assets, the API routes (Auth.js handles its own) and static files
-  matcher: ['/((?!api|_next/static|_next/image|favicon.ico|manifest.webmanifest|.*\\.(?:png|jpg|jpeg|svg|webp|ico|woff2)$).*)'],
+  // everything except Next's own assets, Vercel's analytics routes, the API routes (Auth.js handles its
+  // own) and static files
+  matcher: ['/((?!api|_vercel|_next/static|_next/image|favicon.ico|manifest.webmanifest|.*\\.(?:png|jpg|jpeg|svg|webp|ico|woff2)$).*)'],
 }

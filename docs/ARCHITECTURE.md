@@ -137,6 +137,7 @@ All paths are user-scoped. Signed URLs are generated server-side with short TTLs
 
 - **Logging.** All server-side logging goes through `src/lib/log.ts`, which writes one JSON object per line today and will wrap Pino later without its callers changing. Logs are JSON-structured with request ID, user ID (when available), and a level. `console.log` is banned by convention (see `AGENTS.md`); a lint rule arrives with Biome.
 - **Error tracking.** Sentry captures unhandled errors on both server and client. Source maps are uploaded on each deploy.
+- **Visits & page speed.** Vercel Web Analytics & Speed Insights, rendered in the root layout only when `VERCEL` is set, so local dev & any other host get neither. They're host features rather than something the domain needs, so they sit in the UI shell instead of behind a port. The proxy skips their `/_vercel/` routes.
 - **Metrics.** Postponed to v2. The free tier of Better Stack or Axiom will be the target.
 
 ## 8. Deployment
