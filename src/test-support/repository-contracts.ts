@@ -8,6 +8,7 @@ import type { ExternalIdentity } from '~/domain/user'
 import type { DropZoneRepository } from '~/ports/drop-zone-repository'
 import type { EquipmentRepository } from '~/ports/equipment-repository'
 import type { JumpRepository } from '~/ports/jump-repository'
+import type { LogbookPageRepository } from '~/ports/logbook-page-repository'
 import type { ProgressionRepository } from '~/ports/progression-repository'
 import type { TagRepository } from '~/ports/tag-repository'
 import type { UserRepository } from '~/ports/user-repository'
@@ -908,6 +909,64 @@ export function runUserRepositoryContract(name: string, createHarness: () => Pro
       expect(await harness.repository.findById(user.id)).not.toBeNull()
       expect(await harness.repository.findById(randomUUID())).toBeNull()
       expect(await harness.repository.findById('not-a-uuid')).toBeNull()
+    })
+  })
+}
+
+export type LogbookPageRepositoryHarness = {
+  pages: LogbookPageRepository
+  jumps: JumpRepository
+  createUser: () => Promise<string>
+  dispose?: () => Promise<void>
+}
+
+// a jump remembers the page it was read from, so the harness hands over a jump repository sharing the
+// same storage, the way the progression contract does (ADR 0005)
+export function runLogbookPageRepositoryContract(name: string, createHarness: () => Promise<LogbookPageRepositoryHarness>): void {
+  describe(name, () => {
+    let harness: LogbookPageRepositoryHarness
+
+    beforeEach(async () => {
+      harness = await createHarness()
+    })
+
+    afterEach(async () => {
+      await harness?.dispose?.()
+    })
+
+    const newPage = (userId: string) => {
+      const id = randomUUID()
+      return { id, storageKey: `users/${userId}/logbook-pages/${id}.jpg`, contentType: 'image/jpeg', sizeBytes: 412_000, ocrModel: 'gemini-3.8-flash' }
+    }
+
+    it("saves a page's record & finds it again, but only for its owner", async () => {
+      const userId = await harness.createUser()
+      const otherUserId = await harness.createUser()
+      const page = newPage(userId)
+
+      const created = await harness.pages.create(userId, page)
+      expect(created).toMatchObject({ ...page, userId })
+      expect(created.createdAt).toBeInstanceOf(Date)
+
+      expect(await harness.pages.findById(userId, page.id)).toEqual(created)
+      expect(await harness.pages.findById(otherUserId, page.id)).toBeNull()
+      expect(await harness.pages.findById(userId, 'not-an-id')).toBeNull()
+    })
+
+    it('deletes only your own page, & the jumps read from it stay without the link', async () => {
+      const userId = await harness.createUser()
+      const otherUserId = await harness.createUser()
+      const page = await harness.pages.create(userId, newPage(userId))
+      const readFromPage = await harness.jumps.create(userId, { jumpNumber: 41, date: '2026-06-06', ocrSourceId: page.id })
+      expect(readFromPage.ocrSourceId).toBe(page.id)
+
+      expect(await harness.pages.delete(otherUserId, page.id)).toBeNull()
+      expect(await harness.pages.delete(userId, 'not-an-id')).toBeNull()
+      expect(await harness.pages.findById(userId, page.id)).not.toBeNull()
+
+      expect(await harness.pages.delete(userId, page.id)).toMatchObject({ id: page.id })
+      expect(await harness.pages.findById(userId, page.id)).toBeNull()
+      expect(await harness.jumps.findById(userId, readFromPage.id)).toMatchObject({ jumpNumber: 41, ocrSourceId: null })
     })
   })
 }
