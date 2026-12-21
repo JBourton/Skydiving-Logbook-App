@@ -8,7 +8,7 @@
 
 <p align="center"><a href="https://github.com/JBourton/Skydiving-Logbook-App/actions/workflows/ci.yml"><img src="https://github.com/JBourton/Skydiving-Logbook-App/actions/workflows/ci.yml/badge.svg" alt="CI status"></a></p>
 
-> **Early development.** The frontend, repository layer & sign-in are built, & the app is live on Vercel with Microsoft sign-in & a real Neon database, whilst OCR & photo storage are still to come. The whole app also runs on sample data in demo mode. It deploys for 1 user, however the data model has been multi-user since the 1st migration.
+> **Early development.** The frontend, repository layer, sign-in & page scanning are built, & the app is live on Vercel with Microsoft sign-in & a real Neon database. Scanning switches on once its Gemini key & Vercel Blob store are set up. The whole app also runs on sample data in demo mode. It deploys for 1 user, however the data model has been multi-user since the 1st migration.
 
 ## Why it exists
 
@@ -44,7 +44,7 @@ Each jump has its own page with an altimeter-style tape showing exit, freefall &
 
 <img src="docs/screenshots/scan-review.png" alt="The review screen with a photographed logbook page on the left and the jumps read from it on the right, one flagged with a one tap fix" width="100%">
 
-A photographed page is read by an AI vision model, however nothing reaches the logbook until each jump has been checked against the photo. Likely misreads come with a 1-tap fix, such as a deploy height that has lost a zero or a jump number that couldn't be read. The review screen works with sample data today, whilst the OCR service itself is still to be connected.
+A photographed page is read by an AI vision model, however nothing reaches the logbook until each jump has been checked against the photo. Likely misreads come with a 1-tap fix, such as a deploy height that has lost a zero or a jump number that couldn't be read. Gemini reads the page with your own drop zones in front of it & can only pick 1 of those, & 1 the page names that isn't listed can be requested from the same screen ([ADR 0005](docs/adr/0005-scanning-logbook-pages.md)).
 
 ### The route to your next licence
 
@@ -99,7 +99,7 @@ To use a real database, remove `DATA_SOURCE` from `.env.local`, then add `DATABA
 | JSON backup | Built | `/api/export` |
 | Tags & per-discipline currency | Built | Tick tags as you log, start from a starter set, retire old ones & manage them in Settings |
 | Gear & per-item history | Built | Track what you own, tick it as you log & see every jump each piece has been on |
-| Scanning logbook pages | Designed | Needs OCR & storage adapters, plus a table for uploaded pages |
+| Scanning logbook pages | Built | Gemini reads the photo & a private Vercel Blob store keeps it, once both are set up (ADR 0005) |
 | Jump partners & weather (beta) | Designed | Each needs its own port |
 | Sign-in with Microsoft Entra ID | Planned | Library choice pending in ADR 0002 |
 | PDF export & currency calendar (beta) | Planned | |
@@ -114,13 +114,13 @@ The app follows a ports-and-adapters architecture, so every external service sit
 
 <p align="center"><img src="docs/architecture_diagrams/skydive_log_system_architecture.svg" alt="System architecture diagram" width="85%"></p>
 
-The diagram follows a request from the browser to the data. The Next.js 16 app reaches the database only through the repository layer, which `lib/services.ts` wires together. Green boxes exist today & dashed grey boxes are planned, so at the moment Neon Postgres is the only external service in use, & 8 of its 11 tables (jumps, drop zones, tags, gear, the links from jumps to both, & the licences, grades & sign-offs behind Progress) are wired up. Sign-in is built on Auth.js with Microsoft Entra ID (ADR 0002), waiting only on an App Registration to switch on. OCR & photo storage will each arrive as an adapter behind its own port, which keeps every page unaware of the provider behind it.
+The diagram follows a request from the browser to the data. The Next.js 16 app reaches the database only through the repository layer, which `lib/services.ts` wires together. Green boxes exist today & dashed grey boxes are planned, so at the moment Neon Postgres is the only external service in use, & 8 of its 11 tables (jumps, drop zones, tags, gear, the links from jumps to both, & the licences, grades & sign-offs behind Progress) are wired up. Sign-in is built on Auth.js with Microsoft Entra ID (ADR 0002), waiting only on an App Registration to switch on. OCR & photo storage now sit behind ports of their own too, with Gemini & Vercel Blob adapters (ADR 0005), which keeps every page unaware of the provider behind it. The diagram predates them, along with hosting & sign-in, & redrawing it is on the roadmap.
 
 ### Ports & adapters
 
 <p align="center"><img src="docs/architecture_diagrams/skydive_log_ports_and_adapters.svg" alt="Ports and adapters diagram" width="85%"></p>
 
-This diagram zooms in on the code itself. On the left, imports only ever point downwards, so the pure domain rules at the bottom never depend on Next.js, the database or a provider. On the right, the adapters implement the port interfaces & the same contract tests run against both, with the Drizzle adapter tested on PGlite (Postgres compiled to run in-process) & the in-memory adapter doubling as the engine behind demo mode. The grey box is the next phase, which adds ports for OCR & storage.
+This diagram zooms in on the code itself. On the left, imports only ever point downwards, so the pure domain rules at the bottom never depend on Next.js, the database or a provider. On the right, the adapters implement the port interfaces & the same contract tests run against both, with the Drizzle adapter tested on PGlite (Postgres compiled to run in-process) & the in-memory adapter doubling as the engine behind demo mode. The grey box, the ports for OCR & storage, has since been built (ADR 0005).
 
 ### Stack
 
@@ -129,8 +129,8 @@ This diagram zooms in on the code itself. On the left, imports only ever point d
 | Framework | Next.js 16 (App Router) & TypeScript | |
 | Styling | Tailwind CSS v4 with design tokens | |
 | Database | PostgreSQL on Neon, via Drizzle ORM | Supabase, Azure PG, self-hosted |
-| Object storage | Cloudflare R2 (planned) | Azure Blob, Backblaze B2, MinIO |
-| OCR | Google Gemini 2.5 Flash (planned) | Claude Sonnet vision, Azure Document Intelligence |
+| Object storage | Vercel Blob, in a private store | Cloudflare R2, Backblaze B2, Azure Blob |
+| OCR | Google Gemini 3.8 Flash | Claude Sonnet vision, Azure Document Intelligence |
 | Sign-in | Microsoft Entra ID (planned) | Auth0, Clerk, Google OIDC |
 | Validation | Zod, at the app boundary | |
 | Tests | Vitest, with Playwright planned | |

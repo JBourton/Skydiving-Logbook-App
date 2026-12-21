@@ -5,7 +5,6 @@ This is the running list of what's left to build, gathered from the frontend rev
 ## Database & ports
 
 - [ ] Connect Neon: run `pnpm db:migrate` to apply migrations 0001 & 0002 (both only add, so existing rows are safe), then create your `users` row & set `DEV_USER_ID` until sign-in creates it
-- [ ] Add a `logbook_pages` table for uploaded pages & make `jumps.ocr_source_id` a real foreign key
 - [ ] Add jump partners to the jump repository (the table already exists)
 - [ ] Save reviewed scans with 1 multi-row `INSERT` (a `createMany` method), so a review saves all or nothing
 - [ ] Seed the `drop_zones` catalogue with UK drop zones & their coordinates; `pnpm db:add-drop-zone` adds them 1 at a time for now
@@ -14,7 +13,6 @@ This is the running list of what's left to build, gathered from the frontend rev
 - [ ] Switch drop zone requests on: create the GitHub App (Issues: read & write, this repository only), add the `drop-zone-request` & `verified` labels, & set `GITHUB_APP_ID` & `GITHUB_APP_PRIVATE_KEY` in Vercel as Production only & Sensitive (ADR 0004)
 - [ ] Merge duplicate drop zone requests when verifying, moving the 2nd request's jumps onto the 1st
 - [ ] Show a turned-down drop zone request as turned down, rather than still waiting to be checked
-- [ ] Offer "Not listed? Request it" on the scan review screen too
 - [ ] Name the columns in every repository's selects, as the drop zone one does, so a migration adding a column can't break live queries before the Migrate workflow runs
 - [x] Show archived jumps somewhere, with a way to bring them back
 
@@ -28,10 +26,13 @@ This is the running list of what's left to build, gathered from the frontend rev
 
 ## Scanning pages
 
-- [ ] Add an `OcrProvider` port with a Gemini adapter that returns `JumpDraft`s
-- [ ] Add a `StorageProvider` port with an R2 adapter that deletes the R2 object before its database row
-- [ ] Compress photos in the browser with the Canvas API before uploading
-- [ ] Make a half-finished review resumable from the stored page
+- [ ] Switch scanning on: `GEMINI_API_KEY` in Vercel (Production only, Sensitive), & a private Vercel Blob store connected to the project, which adds `BLOB_READ_WRITE_TOKEN` (ADR 0005)
+- [ ] Make a half-finished review resumable from the stored page, which brings `StorageProvider.get` & signed URLs
+- [ ] Read several pages in 1 go
+- [ ] Move the photos to an S3-compatible store such as R2 if they outgrow Vercel Blob's free 1 GB, which is 1 adapter
+- [ ] Show the scanned page on each jump read from it
+- [ ] Before anyone else scans pages, move to Gemini's paid tier, where requests aren't used to improve Google's products, & add a daily page limit per user
+- [ ] Delete a user's page photos from storage along with their account, once accounts can be deleted
 
 ## Rules to check
 
@@ -57,6 +58,7 @@ This is the running list of what's left to build, gathered from the frontend rev
 
 - [ ] Re-upload README, ARCHITECTURE, AGENTS, CLAUDE & this file to the Claude Project whenever they change
 - [ ] Retake the README screenshots, which still show the design from before the paper-ledger redesign
+- [ ] Redraw the 2 architecture diagrams, which still show hosting, sign-in, OCR & storage as planned
 - [ ] Move logbook filtering into SQL if the logbook outgrows filtering in memory
 - [ ] Add shadcn/ui only when a primitive needs it, such as a searchable drop-zone picker
 
@@ -67,9 +69,11 @@ This is the running list of what's left to build, gathered from the frontend rev
 - [ ] Weather snapshots for each jump
 - [ ] Storing your own goals
 - [ ] A contact form, if the app goes public
+- [ ] When a drop zone request's issue opens, a workflow looks the name up in OpenStreetMap's Nominatim & comments suggested coordinates. It only suggests, & the `verified` label stays a manual check
 
 ## Recently done
 
+- [x] Scanning logbook pages (ADR 0005): Gemini 3.8 Flash reads a photographed page with your drop zones in the prompt & can only pick from them, a private Vercel Blob store keeps the photo, & the review screen checks every jump against it, with "Not listed? Request it" there too. Migration 0005 adds `logbook_pages` & makes `jumps.ocr_source_id` a real foreign key
 - [x] Drop zone requests (ADR 0004): request a missing drop zone from the jump form, private to you until it's verified from its GitHub issue. Migration 0004, a `CatalogueRequestSink` port with GitHub App & in-memory adapters, a Drop zone requests section in Settings & a verify workflow
 - [x] The paper-ledger redesign: Fraunces, Plus Jakarta Sans & IBM Plex Mono, Lucide icons & an installable app manifest, with the progression screens restyled to match
 - [x] Opening heights judged jump by jump, by the licence held on each jump's date, in the logbook, on each jump's page, in the jump form & on the scan review
