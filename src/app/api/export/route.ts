@@ -7,7 +7,7 @@ import { getServices } from '~/lib/services'
 export async function GET(): Promise<Response> {
   const userId = await getCurrentUserId()
   const { jumpRepository, dropZoneRepository } = getServices()
-  const [jumps, dropZones] = await Promise.all([jumpRepository.listByUser(userId), dropZoneRepository.list()])
+  const [jumps, dropZones] = await Promise.all([jumpRepository.listByUser(userId), dropZoneRepository.listVisibleTo(userId)])
   const usedDropZoneIds = new Set(jumps.map((jump) => jump.dropZoneId))
 
   const backup = {

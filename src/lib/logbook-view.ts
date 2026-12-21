@@ -8,6 +8,7 @@ import { currentLicence, gradesHeld, type LicenceAward, licenceOn, type Qualific
 import type { Tag } from '~/domain/tag'
 import { getCurrentUserId } from '~/lib/current-user'
 import type { PreviewOnlyData } from '~/lib/demo-data'
+import type { DropZoneOption } from '~/lib/form-state'
 import { equipmentKindLabels, todayIsoDate } from '~/lib/format'
 import { getPreviewOnlyData, getServices, isDemoMode } from '~/lib/services'
 
@@ -52,7 +53,7 @@ export async function loadLogbook(): Promise<LogbookView> {
   const { jumpRepository, dropZoneRepository, tagRepository, equipmentRepository, progressionRepository } = getServices()
   const [jumps, dropZones, tags, tagsByJump, equipment, equipmentByJump, qualifications, signOffs] = await Promise.all([
     jumpRepository.listByUser(userId),
-    dropZoneRepository.list(),
+    dropZoneRepository.listVisibleTo(userId),
     tagRepository.listByUser(userId),
     tagRepository.tagsByJump(userId),
     equipmentRepository.listByUser(userId),
@@ -88,6 +89,11 @@ export async function loadLogbook(): Promise<LogbookView> {
   }
 }
 
+/** A drop zone as the jump form's picker needs it, so a request still waiting to be checked can be marked. */
+export function dropZoneOption(dropZone: DropZone): DropZoneOption {
+  return { id: dropZone.id, name: dropZone.name, country: dropZone.country, isVerified: dropZone.verifiedAt !== null }
+}
+
 /** Lifetime descents. The highest jump number wins, so a half-digitised logbook still counts right. */
 export type ArchivedJumpRow = { jump: Jump; dropZoneName: string | null }
 
@@ -95,7 +101,7 @@ export type ArchivedJumpRow = { jump: Jump; dropZoneName: string | null }
 export async function loadArchivedJumps(): Promise<ArchivedJumpRow[]> {
   const userId = await getCurrentUserId()
   const { jumpRepository, dropZoneRepository } = getServices()
-  const [archivedJumps, dropZones] = await Promise.all([jumpRepository.listArchivedByUser(userId), dropZoneRepository.list()])
+  const [archivedJumps, dropZones] = await Promise.all([jumpRepository.listArchivedByUser(userId), dropZoneRepository.listVisibleTo(userId)])
   const dropZoneNames = new Map(dropZones.map((dropZone) => [dropZone.id, dropZone.name]))
   return archivedJumps.map((jump) => ({ jump, dropZoneName: jump.dropZoneId === null ? null : (dropZoneNames.get(jump.dropZoneId) ?? null) }))
 }

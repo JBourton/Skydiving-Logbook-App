@@ -33,3 +33,12 @@ export type ReviewSaveState = {
 }
 
 export const emptyReviewSaveState: ReviewSaveState = { formError: null, errorsByDraft: {} }
+
+/** A drop zone as the jump form's picker shows it. One that isn't verified yet is the user's own request. */
+export type DropZoneOption = { id: string; name: string; country: string; isVerified: boolean }
+
+/** What asking for a missing drop zone from the jump form comes back with (ADR 0004). */
+export type DropZoneRequestResult =
+  | { outcome: 'requested' | 'already-listed'; dropZone: DropZoneOption }
+  | { outcome: 'invalid'; fieldErrors: Partial<Record<'name' | 'country', string>> }
+  | { outcome: 'limit-reached'; maxRequestsPerDay: number }

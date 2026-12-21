@@ -1,0 +1,78 @@
+# when I add the verified label to a drop zone request issue, this saves the drop zone to the catalogue
+# from the json block in the issue, then closes it (ADR 0004). Only my own labelling counts, never an
+# app's or a bot's, because this is the 2nd workflow that can read the production database's secret.
+name: Verify a requested drop zone
+
+on:
+  issues:
+    types: [labeled]
+
+# labelling the same issue twice in quick succession shouldn't save it twice at once
+concurrency:
+  group: verify-drop-zone-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  verify:
+    name: Verify & add to the catalogue
+    # the verified label, added by me, to an open issue the app opened as a drop zone request
+    if: >-
+      github.event.label.name == 'verified' &&
+      github.event.sender.type == 'User' &&
+      github.event.sender.login == github.repository_owner &&
+      github.event.issue.state == 'open' &&
+      contains(github.event.issue.labels.*.name, 'drop-zone-request')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # the DATABASE_URL secret lives in this environment, which is limited to main, & issue events run on main
+    environment: production-database
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # the issue body reaches the script through env, never pasted into a command, so nothing typed
+      # into an issue can run here
+      - name: Save the drop zone to the catalogue
+        id: verify
+        continue-on-error: true
+        env:
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: pnpm db:verify-drop-zone
+
+      - name: Close the issue
+        if: steps.verify.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: |
+          gh issue comment "$ISSUE_NUMBER" --body "Verified and added to the catalogue, so everyone can pick it now."
+          gh issue close "$ISSUE_NUMBER" --reason completed
+
+      - name: Say why nothing changed
+        if: steps.verify.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh issue comment "$ISSUE_NUMBER" --body "Couldn't verify this one, so nothing changed. The reason is in the run log: $RUN_URL"
+          gh issue edit "$ISSUE_NUMBER" --remove-label verified
+          exit 1

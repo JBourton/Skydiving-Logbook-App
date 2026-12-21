@@ -1,11 +1,11 @@
 import type { Metadata } from 'next'
-import { createJumpAction } from '~/app/(app)/jumps/actions'
+import { createJumpAction, requestDropZoneAction } from '~/app/(app)/jumps/actions'
 import { JumpForm } from '~/components/JumpForm'
 import { PageHeader } from '~/components/Primitives'
 import { equipmentToCarryOver } from '~/domain/equipment'
 import { tagsToCarryOver } from '~/domain/tag-rules'
 import { toJumpFormValues } from '~/lib/jump-form'
-import { equipmentOption, licenceHistoryFor, loadLogbook } from '~/lib/logbook-view'
+import { dropZoneOption, equipmentOption, licenceHistoryFor, loadLogbook } from '~/lib/logbook-view'
 import { getServices } from '~/lib/services'
 
 export const metadata: Metadata = { title: 'Log a jump' }
@@ -38,7 +38,8 @@ export default async function NewJumpPage() {
       <JumpForm
         action={createJumpAction}
         initialValues={initialValues}
-        dropZones={view.dropZones.map(({ id, name, country }) => ({ id, name, country }))}
+        dropZones={view.dropZones.map(dropZoneOption)}
+        requestDropZone={requestDropZoneAction}
         aircraftSuggestions={aircraftSuggestions}
         tags={view.tags.filter((tag) => tag.retiredAt === null).map(({ id, name, category }) => ({ id, name, category }))}
         initialTagIds={carriedOverTags.map((tag) => tag.id)}

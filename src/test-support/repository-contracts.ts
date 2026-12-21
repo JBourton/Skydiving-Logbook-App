@@ -285,9 +285,12 @@ export function runJumpRepositoryContract(
 
 export type DropZoneRepositoryHarness = {
   repository: DropZoneRepository
+  /** a user who can request drop zones. Any requester named in the seed can request them too */
+  createUser: () => Promise<string>
   dispose?: () => Promise<void>
 }
 
+// the catalogue is shared, but a request is only seen by whoever made it until it's verified (ADR 0004)
 export function runDropZoneRepositoryContract(
   name: string,
   createHarness: (
@@ -295,13 +298,21 @@ export function runDropZoneRepositoryContract(
   ) => Promise<DropZoneRepositoryHarness>,
 ): void {
   describe(name, () => {
+    let harness: DropZoneRepositoryHarness | undefined
+
+    async function start(seed: readonly DropZone[] = []): Promise<DropZoneRepositoryHarness> {
+      harness = await createHarness(seed)
+      return harness
+    }
+
+    afterEach(async () => {
+      await harness?.dispose?.()
+      harness = undefined
+    })
+
     it('returns an empty list when there are no drop zones', async () => {
-      const harness = await createHarness([])
-      try {
-        expect(await harness.repository.list()).toEqual([])
-      } finally {
-        await harness.dispose?.()
-      }
+      const { repository } = await start()
+      expect(await repository.list()).toEqual([])
     })
 
     it('lists drop zones sorted by name', async () => {
@@ -309,22 +320,90 @@ export function runDropZoneRepositoryContract(
       const alpha = makeDropZone('Alpha DZ')
       const mike = makeDropZone('Mike DZ')
 
-      const harness = await createHarness([zulu, alpha, mike])
-      try {
-        const zones = await harness.repository.list()
-        expect(zones.map((zone) => zone.name)).toEqual([
-          'Alpha DZ',
-          'Mike DZ',
-          'Zulu DZ',
-        ])
-        expect(zones.map((zone) => zone.id)).toEqual([
-          alpha.id,
-          mike.id,
-          zulu.id,
-        ])
-      } finally {
-        await harness.dispose?.()
-      }
+      const { repository } = await start([zulu, alpha, mike])
+      const zones = await repository.list()
+      expect(zones.map((zone) => zone.name)).toEqual([
+        'Alpha DZ',
+        'Mike DZ',
+        'Zulu DZ',
+      ])
+      expect(zones.map((zone) => zone.id)).toEqual([
+        alpha.id,
+        mike.id,
+        zulu.id,
+      ])
+    })
+
+    it('leaves unverified requests out of the catalogue', async () => {
+      const { repository, createUser } = await start([makeDropZone('Alpha DZ')])
+      await repository.createRequest(await createUser(), { name: 'Bravo DZ', country: 'United Kingdom' })
+
+      expect((await repository.list()).map((zone) => zone.name)).toEqual(['Alpha DZ'])
+    })
+
+    it('shows a request to the person who asked for it & nobody else', async () => {
+      const { repository, createUser } = await start([makeDropZone('Alpha DZ'), makeDropZone('Charlie DZ')])
+      const requesterId = await createUser()
+      const otherUserId = await createUser()
+      await repository.createRequest(requesterId, { name: 'Bravo DZ', country: 'United Kingdom' })
+
+      const seenByRequester = await repository.listVisibleTo(requesterId)
+      expect(seenByRequester.map((zone) => [zone.name, zone.verifiedAt === null])).toEqual([
+        ['Alpha DZ', false],
+        ['Bravo DZ', true],
+        ['Charlie DZ', false],
+      ])
+      expect((await repository.listVisibleTo(otherUserId)).map((zone) => zone.name)).toEqual(['Alpha DZ', 'Charlie DZ'])
+    })
+
+    it("saves a request unverified, as the requester's, with just a name & country", async () => {
+      const { repository, createUser } = await start()
+      const userId = await createUser()
+
+      const request = await repository.createRequest(userId, { name: 'Bravo DZ', country: 'United Kingdom' })
+      expect(request).toMatchObject({ name: 'Bravo DZ', country: 'United Kingdom', latitude: null, longitude: null, iataCode: null, createdByUserId: userId, verifiedAt: null })
+      expect(request.createdAt).toBeInstanceOf(Date)
+      expect((await repository.listVisibleTo(userId)).map((zone) => zone.id)).toEqual([request.id])
+    })
+
+    it("lists a user's own requests oldest 1st, verified ones included", async () => {
+      const requesterId = randomUUID()
+      const verifiedEarlier = { ...makeDropZone('Charlie DZ'), createdByUserId: requesterId, createdAt: new Date('2026-01-01T09:00:00Z'), verifiedAt: new Date('2026-01-02T09:00:00Z') }
+      const { repository, createUser } = await start([makeDropZone('Alpha DZ'), verifiedEarlier])
+      const waiting = await repository.createRequest(requesterId, { name: 'Bravo DZ', country: 'United Kingdom' })
+      await repository.createRequest(await createUser(), { name: 'Delta DZ', country: 'Spain' })
+
+      const requests = await repository.listRequestsBy(requesterId)
+      expect(requests.map((request) => [request.dropZone.id, request.sentAt])).toEqual([
+        [verifiedEarlier.id, null],
+        [waiting.id, null],
+      ])
+      expect(requests[0]?.dropZone.verifiedAt).toEqual(verifiedEarlier.verifiedAt)
+    })
+
+    it('marks a request as sent', async () => {
+      const { repository, createUser } = await start()
+      const userId = await createUser()
+      const request = await repository.createRequest(userId, { name: 'Bravo DZ', country: 'United Kingdom' })
+      const sentAt = new Date('2026-12-19T10:00:00Z')
+
+      expect(await repository.markRequestSent(userId, request.id, sentAt)).toBe(true)
+      expect((await repository.listRequestsBy(userId))[0]?.sentAt).toEqual(sentAt)
+    })
+
+    it("only marks the user's own unverified requests as sent", async () => {
+      const requesterId = randomUUID()
+      const verified = { ...makeDropZone('Charlie DZ'), createdByUserId: requesterId }
+      const { repository, createUser } = await start([verified])
+      const otherUserId = await createUser()
+      const request = await repository.createRequest(requesterId, { name: 'Bravo DZ', country: 'United Kingdom' })
+      const sentAt = new Date('2026-12-19T10:00:00Z')
+
+      expect(await repository.markRequestSent(otherUserId, request.id, sentAt)).toBe(false)
+      expect(await repository.markRequestSent(requesterId, verified.id, sentAt)).toBe(false)
+      expect(await repository.markRequestSent(requesterId, randomUUID(), sentAt)).toBe(false)
+      expect(await repository.markRequestSent(requesterId, 'not-a-uuid', sentAt)).toBe(false)
+      expect((await repository.listRequestsBy(requesterId)).map((each) => each.sentAt)).toEqual([null, null])
     })
   })
 }
@@ -339,6 +418,7 @@ function makeDropZone(name: string): DropZone {
     iataCode: null,
     createdByUserId: null,
     createdAt: new Date(),
+    verifiedAt: new Date(),
   }
 }
 
