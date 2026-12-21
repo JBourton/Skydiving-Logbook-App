@@ -42,3 +42,11 @@ export type DropZoneRequestResult =
   | { outcome: 'requested' | 'already-listed'; dropZone: DropZoneOption }
   | { outcome: 'invalid'; fieldErrors: Partial<Record<'name' | 'country', string>> }
   | { outcome: 'limit-reached'; maxRequestsPerDay: number }
+
+/** A jump read off a scanned page, ready for the review screen's form. */
+export type ReadPageDraft = { values: JumpFormValues; dropZoneWritten: string | null }
+
+/** What reading a photographed page comes back with (ADR 0005). */
+export type PageReadResult =
+  | { outcome: 'read'; pageId: string; drafts: ReadPageDraft[] }
+  | { outcome: 'nothing-read' | 'not-a-photo' | 'not-connected' | 'busy' | 'failed' }

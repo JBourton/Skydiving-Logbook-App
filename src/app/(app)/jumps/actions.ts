@@ -5,14 +5,17 @@ import { redirect } from 'next/navigation'
 import { after } from 'next/server'
 import { dropZoneRequestSettings } from '~/domain/drop-zone'
 import { DuplicateJumpNumberError, type NewJump } from '~/domain/jump'
+import { logbookPagePhotoSettings } from '~/domain/logbook-page'
 import { getCurrentUserId } from '~/lib/current-user'
 import { parseDropZoneRequest } from '~/lib/drop-zone-request-form'
 import { requestDropZone, sendUnsentDropZoneRequests } from '~/lib/drop-zone-requests'
-import type { DropZoneRequestResult, JumpFormState, ReviewSaveState } from '~/lib/form-state'
-import { parseJumpForm } from '~/lib/jump-form'
+import type { DropZoneRequestResult, JumpFormState, PageReadResult, ReviewSaveState } from '~/lib/form-state'
+import { parseJumpForm, toJumpFormValues } from '~/lib/jump-form'
 import { log } from '~/lib/log'
+import { discardLogbookPage, pageScanningServices, readLogbookPage } from '~/lib/logbook-scans'
 import { dropZoneOption } from '~/lib/logbook-view'
 import { getServices } from '~/lib/services'
+import { PageReaderBusyError } from '~/ports/ocr-provider'
 
 // server actions for the logbook routes (/jumps/new, /jumps/[id] & /jumps/import). Each one gets
 // the userId from the session seam & never from the form, per AGENTS.md hard rule 2.
@@ -135,6 +138,40 @@ export async function deleteJumpFromLogbookAction(jumpId: string): Promise<void>
   const userId = await getCurrentUserId()
   await getServices().jumpRepository.deletePermanently(userId, jumpId)
   revalidatePath('/', 'layout')
+}
+
+// the scan screen's "Read page" (ADR 0005). Someone's waiting on this 1 & can try again with the same
+// photo, so a failure is logged & turned into an answer rather than thrown at them
+export async function readLogbookPageAction(formData: FormData): Promise<PageReadResult> {
+  const userId = await getCurrentUserId()
+  const scanning = pageScanningServices(getServices())
+  if (!scanning) return { outcome: 'not-connected' }
+
+  const photo = formData.get('photo')
+  // checked here as well as in the domain, so an oversized upload never gets read into memory
+  if (!(photo instanceof File) || photo.size > logbookPagePhotoSettings.maxBytes) return { outcome: 'not-a-photo' }
+
+  try {
+    const outcome = await readLogbookPage(scanning, userId, { bytes: new Uint8Array(await photo.arrayBuffer()), contentType: photo.type })
+    if (outcome.kind !== 'read') return { outcome: outcome.kind }
+    return { outcome: 'read', pageId: outcome.page.id, drafts: outcome.drafts.map((draft) => ({ values: toJumpFormValues(draft), dropZoneWritten: draft.dropZoneWritten ?? null })) }
+  } catch (readPageError) {
+    log.error('reading a logbook page failed', { userId, error: readPageError })
+    return { outcome: readPageError instanceof PageReaderBusyError ? 'busy' : 'failed' }
+  }
+}
+
+// "Start again" on the review screen. A page that can't be thrown away just stays, with nothing pointing
+// at it, so a failure is logged rather than put in front of someone who's moving on
+export async function discardLogbookPageAction(pageId: string): Promise<void> {
+  const userId = await getCurrentUserId()
+  const { storageProvider, logbookPageRepository } = getServices()
+  if (!storageProvider) return
+  try {
+    await discardLogbookPage({ storageProvider, logbookPageRepository }, userId, pageId)
+  } catch (discardPageError) {
+    log.error('throwing a logbook page away failed', { userId, pageId, error: discardPageError })
+  }
 }
 
 export async function saveReviewedJumpsAction(_previousState: ReviewSaveState, formData: FormData): Promise<ReviewSaveState> {
