@@ -1,22 +1,42 @@
 'use client'
 
 import { AlertTriangle, Camera } from 'lucide-react'
-import { useActionState, useState } from 'react'
+import { useActionState, useState, useTransition } from 'react'
+import { DropZoneRequester } from '~/components/DropZoneRequester'
+import { Button } from '~/components/Primitives'
 import { deployAltitudeWarning } from '~/domain/deploy-altitude'
 import { missingFields } from '~/domain/jump-completeness'
 import { estimateFreefallSeconds } from '~/domain/logbook-insights'
 import { type LicenceAward, licenceOn } from '~/domain/qualification'
-import { emptyReviewSaveState, type JumpFormField, type JumpFormValues, type ReviewSaveState } from '~/lib/form-state'
+import { type DropZoneOption, type DropZoneRequestResult, emptyReviewSaveState, type JumpFormField, type JumpFormValues, type PageReadResult, type ReviewSaveState } from '~/lib/form-state'
+import { shrinkPagePhoto } from '~/lib/shrink-page-photo'
 
-type ReviewDraft = { position: number; keep: boolean; values: JumpFormValues }
+// the scan screen (ADR 0005): choose a photo, have it read, then check every jump against the photo
+// before any of it is saved. The photo's shrunk here in the browser 1st, which is what lets it through to the server
+
+type ReviewDraft = { position: number; keep: boolean; values: JumpFormValues; dropZoneWritten: string | null }
+
+/** A page that's been read: its record's id, the photo to check against & the jumps read off it. */
+type ReadPage = { pageId: string; photoUrl: string; drafts: ReviewDraft[] }
 
 type ImportFlowProps = {
-  initialDrafts: JumpFormValues[]
-  pageLabel: string | null
   canReadPages: boolean
-  dropZones: ReadonlyArray<{ id: string; name: string }>
+  isDemo: boolean
+  dropZones: readonly DropZoneOption[]
+  readPage: (formData: FormData) => Promise<PageReadResult>
+  discardPage: (pageId: string) => Promise<void>
+  requestDropZone: (details: { name: string; country: string }) => Promise<DropZoneRequestResult>
   action: (state: ReviewSaveState, formData: FormData) => Promise<ReviewSaveState>
   licenceHistory: readonly LicenceAward[]
+}
+
+const readProblems: Record<Exclude<PageReadResult['outcome'], 'read'> | 'could-not-open', string> = {
+  'could-not-open': "That photo couldn't be opened here. Try taking it again, or choose a JPEG.",
+  'not-a-photo': "That doesn't look like a photo of a page. Try another one.",
+  'nothing-read': 'No jumps could be read from that photo. A flat, well-lit page that fills the photo reads best.',
+  'not-connected': "Reading pages needs the page reader, which isn't connected yet.",
+  busy: 'The page reader is busy, or its free allowance has run out for now. Try again in a few minutes.',
+  failed: "The page couldn't be read just now. Try again in a minute.",
 }
 
 function numberOrNull(value: string): number | null {
@@ -52,15 +72,110 @@ function checksFor(draft: ReviewDraft, previousNumber: number | null, licenceHis
     const estimate = exitFt !== null && deployFt !== null ? estimateFreefallSeconds(exitFt, deployFt) : null
     checks.push({ tone: 'caution', message: 'No delay written down', fix: estimate ? { label: `Use about ${estimate} s`, field: 'delaySeconds', value: String(estimate) } : undefined })
   }
+  // the page names a drop zone that isn't in the list, so it's picked or requested by hand
+  if (draft.dropZoneWritten && values.dropZoneId === '') checks.push({ tone: 'caution', message: `The page says "${draft.dropZoneWritten}", which isn't in your drop zones` })
   return checks
 }
 
-export function ImportFlow({ initialDrafts, pageLabel, canReadPages, dropZones, action, licenceHistory }: ImportFlowProps) {
+export function ImportFlow({ canReadPages, isDemo, dropZones, readPage, discardPage, requestDropZone, action, licenceHistory }: ImportFlowProps) {
+  const [page, setPage] = useState<ReadPage | null>(null)
+  const currentStep = page ? 2 : 1
+
+  return (
+    <div className="mt-6">
+      <ol aria-label="Steps" className="flex flex-wrap gap-x-6 gap-y-2 border-b border-line pb-4 font-ledger text-meta">
+        {['Add a photo', 'Check each jump', 'Save to your logbook'].map((label, index) => (
+          <li key={label} aria-current={index + 1 === currentStep ? 'step' : undefined} className="text-ink-soft aria-[current=step]:font-semibold aria-[current=step]:text-ink">
+            {index + 1}. {label}
+          </li>
+        ))}
+      </ol>
+
+      {page ? (
+        <PageReview key={page.pageId} page={page} dropZones={dropZones} discardPage={discardPage} requestDropZone={requestDropZone} action={action} licenceHistory={licenceHistory} onStartAgain={() => setPage(null)} />
+      ) : (
+        <PhotoPicker canReadPages={canReadPages} isDemo={isDemo} readPage={readPage} onRead={setPage} />
+      )}
+    </div>
+  )
+}
+
+type PhotoPickerProps = { canReadPages: boolean; isDemo: boolean; readPage: ImportFlowProps['readPage']; onRead: (page: ReadPage) => void }
+
+function PhotoPicker({ canReadPages, isDemo, readPage, onRead }: PhotoPickerProps) {
+  const [chosen, setChosen] = useState<{ file: File; previewUrl: string } | null>(null)
+  const [problem, setProblem] = useState<string | null>(null)
+  const [isReading, startReading] = useTransition()
+
+  const choose = (file: File | undefined) => {
+    if (chosen) URL.revokeObjectURL(chosen.previewUrl)
+    setProblem(null)
+    setChosen(file ? { file, previewUrl: URL.createObjectURL(file) } : null)
+  }
+
+  const readChosenPage = () =>
+    startReading(async () => {
+      if (!chosen) return
+      setProblem(null)
+      const shrunk = await shrinkPagePhoto(chosen.file).catch(() => null)
+      if (!shrunk) {
+        setProblem(readProblems['could-not-open'])
+        return
+      }
+      const formData = new FormData()
+      formData.set('photo', new File([shrunk], 'logbook-page.jpg', { type: shrunk.type }))
+      // a dropped connection rejects, which reads the same as any other failure from here
+      const result = await readPage(formData).catch((): PageReadResult => ({ outcome: 'failed' }))
+      if (result.outcome !== 'read') {
+        setProblem(readProblems[result.outcome])
+        return
+      }
+      URL.revokeObjectURL(chosen.previewUrl)
+      const drafts = result.drafts.map((draft, position) => ({ position, keep: true, values: draft.values, dropZoneWritten: draft.dropZoneWritten }))
+      onRead({ pageId: result.pageId, photoUrl: URL.createObjectURL(shrunk), drafts })
+    })
+
+  return (
+    <div className="mt-8 max-w-[40rem]">
+      <label className="flex min-h-48 cursor-pointer flex-col items-center justify-center gap-2 rounded-panel border border-dashed border-line bg-haze px-6 py-5 text-center transition-colors hover:border-ink">
+        {chosen ? (
+          <img src={chosen.previewUrl} alt="The photo you chose" className="max-h-72 rounded-control border border-line object-contain" />
+        ) : (
+          <Camera className="h-6 w-6 text-ink-soft" aria-hidden="true" />
+        )}
+        <span className="font-serif text-title font-semibold text-ink">{chosen ? 'Choose a different photo' : 'Choose a photo of a logbook page'}</span>
+        <span className="text-meta text-ink-soft">On a phone this opens the camera. A flat, well-lit page reads best.</span>
+        <input type="file" accept="image/*" capture="environment" className="sr-only" disabled={isReading} onChange={(event) => choose(event.target.files?.[0])} />
+      </label>
+      <button type="button" onClick={readChosenPage} disabled={!canReadPages || !chosen || isReading} className="mt-6 min-h-12 rounded-control bg-ink px-6 font-semibold text-paper disabled:opacity-45">
+        {isReading ? 'Reading the page…' : 'Read page'}
+      </button>
+      {isReading ? (
+        <p role="status" className="mt-3 text-meta text-ink-soft">
+          This can take up to a minute.
+        </p>
+      ) : null}
+      {problem ? (
+        <p role="alert" className="mt-3 flex items-start gap-2 text-meta font-semibold text-warn">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{problem}</span>
+        </p>
+      ) : null}
+      {!canReadPages ? <p className="mt-3 text-meta text-ink-soft">{readProblems['not-connected']}</p> : null}
+      {canReadPages && isDemo ? <p className="mt-3 text-meta text-ink-soft">This is the demo, so any photo reads as the same sample page.</p> : null}
+    </div>
+  )
+}
+
+type PageReviewProps = Pick<ImportFlowProps, 'dropZones' | 'discardPage' | 'requestDropZone' | 'action' | 'licenceHistory'> & { page: ReadPage; onStartAgain: () => void }
+
+function PageReview({ page, dropZones, discardPage, requestDropZone, action, licenceHistory, onStartAgain }: PageReviewProps) {
   const [state, formAction, isSaving] = useActionState(action, emptyReviewSaveState)
-  const [drafts, setDrafts] = useState<ReviewDraft[]>(initialDrafts.map((values, position) => ({ position, keep: true, values })))
-  const [chosenPhotos, setChosenPhotos] = useState<string[]>([])
+  const [drafts, setDrafts] = useState(page.drafts)
+  const [dropZoneOptions, setDropZoneOptions] = useState(dropZones)
+  const [isConfirmingStartAgain, setIsConfirmingStartAgain] = useState(false)
+  const [isDiscarding, startDiscarding] = useTransition()
   const keptDrafts = drafts.filter((draft) => draft.keep)
-  const currentStep = drafts.length === 0 ? 1 : 2
 
   const updateDraft = (position: number, change: Partial<ReviewDraft> | { field: JumpFormField; value: string }) =>
     setDrafts((current) =>
@@ -70,90 +185,86 @@ export function ImportFlow({ initialDrafts, pageLabel, canReadPages, dropZones, 
       }),
     )
 
+  // a drop zone requested from 1 jump joins every jump's list, & is picked for the jump it was asked from
+  const pickRequestedDropZone = (position: number, dropZone: DropZoneOption) => {
+    setDropZoneOptions((current) => (current.some((option) => option.id === dropZone.id) ? current : [...current, dropZone].sort((a, b) => a.name.localeCompare(b.name))))
+    updateDraft(position, { field: 'dropZoneId', value: dropZone.id })
+  }
+
+  // nothing from this page has been saved, so its photo & record go too
+  const startAgain = () =>
+    startDiscarding(async () => {
+      await discardPage(page.pageId)
+      URL.revokeObjectURL(page.photoUrl)
+      onStartAgain()
+    })
+
   return (
-    <div className="mt-6">
-      <ol aria-label="Steps" className="flex flex-wrap gap-x-6 gap-y-2 border-b border-line pb-4 font-ledger text-meta">
-        {['Add photos', 'Check each jump', 'Save to your logbook'].map((label, index) => (
-          <li key={label} aria-current={index + 1 === currentStep ? 'step' : undefined} className="text-ink-soft aria-[current=step]:font-semibold aria-[current=step]:text-ink">
-            {index + 1}. {label}
-          </li>
-        ))}
-      </ol>
-
-      {drafts.length === 0 ? (
-        <PhotoPicker chosenPhotos={chosenPhotos} onChoose={setChosenPhotos} canReadPages={canReadPages} />
-      ) : (
-        <form action={formAction} className="mt-8 grid gap-10 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
-          <input type="hidden" name="drafts" value={JSON.stringify(keptDrafts.map(({ position, values }) => ({ position, values })))} />
-          <div className="lg:sticky lg:top-6 lg:self-start">
-            <SampleLogbookPage drafts={initialDrafts} />
-            {pageLabel ? <p className="mt-3 font-ledger text-meta text-ink-soft">{pageLabel}, as read from your photo</p> : null}
-          </div>
-
-          <div className="flex flex-col gap-5">
-            {state.formError ? (
-              <p role="alert" className="flex items-center gap-2.5 rounded-control border border-warn/35 bg-warn-soft px-4 py-3 font-semibold text-warn">
-                <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>{state.formError}</span>
-              </p>
-            ) : null}
-            {drafts.map((draft, index) => (
-              <DraftReview
-                key={draft.position}
-                draft={draft}
-                checks={checksFor(draft, numberOrNull(drafts[index - 1]?.values.jumpNumber ?? ''), licenceHistory)}
-                errors={state.errorsByDraft[draft.position] ?? {}}
-                dropZones={dropZones}
-                onChange={(change) => updateDraft(draft.position, change)}
-              />
-            ))}
-            <div className="sticky bottom-20 z-30 flex flex-col gap-2 border-t border-line bg-paper py-3 sm:flex-row sm:items-center md:bottom-0">
-              <button
-                type="submit"
-                disabled={isSaving || keptDrafts.length === 0}
-                className="min-h-14 rounded-control bg-ink px-7 text-title font-semibold text-paper transition-colors hover:bg-ink-soft disabled:opacity-50"
-              >
-                {isSaving ? 'Saving…' : `Save ${keptDrafts.length} ${keptDrafts.length === 1 ? 'jump' : 'jumps'}`}
-              </button>
-              {drafts.length > keptDrafts.length ? <p className="font-ledger text-meta text-ink-soft">{drafts.length - keptDrafts.length} left out</p> : null}
+    <form action={formAction} className="mt-8 grid gap-10 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
+      <input type="hidden" name="pageId" value={page.pageId} />
+      <input type="hidden" name="drafts" value={JSON.stringify(keptDrafts.map(({ position, values }) => ({ position, values })))} />
+      <div className="lg:sticky lg:top-6 lg:self-start">
+        <a href={page.photoUrl} target="_blank" rel="noreferrer" className="block">
+          <img src={page.photoUrl} alt="Your photo of the logbook page" className="max-h-[55vh] w-full rounded-panel border border-line bg-haze object-contain lg:max-h-none" />
+        </a>
+        <p className="mt-3 font-ledger text-meta text-ink-soft">Your photo. Tap it to open it full size.</p>
+        {isConfirmingStartAgain ? (
+          <div role="group" aria-labelledby="start-again-question" className="mt-4 rounded-panel border border-line bg-haze p-4">
+            <p id="start-again-question" className="font-semibold text-ink">
+              Throw this page away?
+            </p>
+            <p className="mt-1 text-meta text-ink-soft">The photo and the jumps read from it go, and nothing is saved.</p>
+            <div className="mt-3 flex flex-wrap gap-3">
+              <Button type="button" onClick={startAgain} disabled={isDiscarding}>
+                {isDiscarding ? 'Throwing away…' : 'Throw it away'}
+              </Button>
+              <Button type="button" variant="quiet" onClick={() => setIsConfirmingStartAgain(false)}>
+                Keep checking
+              </Button>
             </div>
           </div>
-        </form>
-      )}
-    </div>
-  )
-}
+        ) : (
+          <button
+            type="button"
+            onClick={() => setIsConfirmingStartAgain(true)}
+            className="mt-2 min-h-11 text-meta font-semibold text-ink-soft underline decoration-line underline-offset-4 hover:text-ink hover:decoration-ink"
+          >
+            Start again with another photo
+          </button>
+        )}
+      </div>
 
-function PhotoPicker({ chosenPhotos, onChoose, canReadPages }: { chosenPhotos: string[]; onChoose: (urls: string[]) => void; canReadPages: boolean }) {
-  return (
-    <div className="mt-8 max-w-[40rem]">
-      <label className="flex min-h-48 cursor-pointer flex-col items-center justify-center gap-2 rounded-panel border border-dashed border-line bg-haze px-6 text-center transition-colors hover:border-ink">
-        <Camera className="h-6 w-6 text-ink-soft" aria-hidden="true" />
-        <span className="font-serif text-title font-semibold text-ink">Choose photos of logbook pages</span>
-        <span className="text-meta text-ink-soft">On a phone this opens the camera. Flat, well-lit pages read best.</span>
-        <input
-          type="file"
-          accept="image/*"
-          capture="environment"
-          multiple
-          className="sr-only"
-          onChange={(event) => onChoose([...(event.target.files ?? [])].map((file) => URL.createObjectURL(file)))}
-        />
-      </label>
-      {chosenPhotos.length > 0 ? (
-        <ul className="mt-5 grid grid-cols-3 gap-3 sm:grid-cols-4">
-          {chosenPhotos.map((url) => (
-            <li key={url}>
-              <img src={url} alt="Chosen logbook page" className="aspect-[3/4] w-full rounded-control border border-line object-cover" />
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      <button type="button" disabled={!canReadPages || chosenPhotos.length === 0} className="mt-6 min-h-12 rounded-control bg-ink px-6 font-semibold text-paper disabled:opacity-45">
-        Read {chosenPhotos.length > 1 ? `${chosenPhotos.length} pages` : 'page'}
-      </button>
-      {!canReadPages ? <p className="mt-3 text-meta text-ink-soft">Reading pages needs the OCR service, which isn&apos;t connected yet.</p> : null}
-    </div>
+      <div className="flex flex-col gap-5">
+        {state.formError ? (
+          <p role="alert" className="flex items-center gap-2.5 rounded-control border border-warn/35 bg-warn-soft px-4 py-3 font-semibold text-warn">
+            <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{state.formError}</span>
+          </p>
+        ) : null}
+        {drafts.map((draft, index) => (
+          <DraftReview
+            key={draft.position}
+            draft={draft}
+            checks={checksFor(draft, numberOrNull(drafts[index - 1]?.values.jumpNumber ?? ''), licenceHistory)}
+            errors={state.errorsByDraft[draft.position] ?? {}}
+            dropZones={dropZoneOptions}
+            requestDropZone={requestDropZone}
+            onPickRequested={(dropZone) => pickRequestedDropZone(draft.position, dropZone)}
+            onChange={(change) => updateDraft(draft.position, change)}
+          />
+        ))}
+        <div className="sticky bottom-20 z-30 flex flex-col gap-2 border-t border-line bg-paper py-3 sm:flex-row sm:items-center md:bottom-0">
+          <button
+            type="submit"
+            disabled={isSaving || keptDrafts.length === 0}
+            className="min-h-14 rounded-control bg-ink px-7 text-title font-semibold text-paper transition-colors hover:bg-ink-soft disabled:opacity-50"
+          >
+            {isSaving ? 'Saving…' : `Save ${keptDrafts.length} ${keptDrafts.length === 1 ? 'jump' : 'jumps'}`}
+          </button>
+          {drafts.length > keptDrafts.length ? <p className="font-ledger text-meta text-ink-soft">{drafts.length - keptDrafts.length} left out</p> : null}
+        </div>
+      </div>
+    </form>
   )
 }
 
@@ -161,13 +272,17 @@ type DraftReviewProps = {
   draft: ReviewDraft
   checks: Check[]
   errors: Partial<Record<JumpFormField, string>>
-  dropZones: ReadonlyArray<{ id: string; name: string }>
+  dropZones: readonly DropZoneOption[]
+  requestDropZone: ImportFlowProps['requestDropZone']
+  onPickRequested: (dropZone: DropZoneOption) => void
   onChange: (change: Partial<ReviewDraft> | { field: JumpFormField; value: string }) => void
 }
 
-function DraftReview({ draft, checks, errors, dropZones, onChange }: DraftReviewProps) {
+function DraftReview({ draft, checks, errors, dropZones, requestDropZone, onPickRequested, onChange }: DraftReviewProps) {
   const needsAttention = checks.length > 0 || Object.keys(errors).length > 0
   const [isOpen, setIsOpen] = useState(needsAttention)
+  // each jump on the page has its own picker, so each needs its own id for the label & for focus to come back to
+  const dropZonePickerId = `dropZoneId-${draft.position}`
   const input = (field: JumpFormField, label: string, type: 'number' | 'date' | 'text' = 'number', className = '') => (
     <label className={`block ${className}`}>
       <span className="mb-1.5 block text-meta font-semibold text-ink-soft">{label}</span>
@@ -233,17 +348,22 @@ function DraftReview({ draft, checks, errors, dropZones, onChange }: DraftReview
         <div className="mt-4 grid grid-cols-2 gap-3 border-t border-line pt-4 md:grid-cols-4">
           {input('jumpNumber', 'Jump number', 'number', 'col-span-2 sm:col-span-1')}
           {input('date', 'Date', 'date', 'col-span-2 sm:col-span-1')}
-          <label className="col-span-2 block">
-            <span className="mb-1.5 block text-meta font-semibold text-ink-soft">Drop zone</span>
-            <select value={draft.values.dropZoneId} onChange={(event) => onChange({ field: 'dropZoneId', value: event.target.value })}>
+          <div className="col-span-2">
+            <label htmlFor={dropZonePickerId} className="mb-1.5 block text-meta font-semibold text-ink-soft">
+              Drop zone
+            </label>
+            <select id={dropZonePickerId} value={draft.values.dropZoneId} onChange={(event) => onChange({ field: 'dropZoneId', value: event.target.value })} aria-invalid={errors.dropZoneId ? true : undefined}>
               <option value="">Not recorded</option>
               {dropZones.map((dropZone) => (
                 <option key={dropZone.id} value={dropZone.id}>
-                  {dropZone.name}
+                  {`${dropZone.name}, ${dropZone.country}${dropZone.isVerified ? '' : ' (waiting to be checked)'}`}
                 </option>
               ))}
             </select>
-          </label>
+            {draft.dropZoneWritten ? <p className="mt-1.5 text-meta text-ink-soft">The page says &quot;{draft.dropZoneWritten}&quot;</p> : null}
+            {errors.dropZoneId ? <span className="mt-1 block text-meta font-semibold text-warn">{errors.dropZoneId}</span> : null}
+            <DropZoneRequester requestDropZone={requestDropZone} dropZones={dropZones} onPicked={onPickRequested} initialName={draft.dropZoneWritten ?? ''} pickerId={dropZonePickerId} />
+          </div>
           {input('exitAltitudeFt', 'Exit (ft)')}
           {input('deployAltitudeFt', 'Deploy (ft)')}
           {input('delaySeconds', 'Delay (s)')}
@@ -254,55 +374,5 @@ function DraftReview({ draft, checks, errors, dropZones, onChange }: DraftReview
         <p className="mt-2 truncate text-ink-soft">{draft.values.description || 'No notes'}</p>
       )}
     </article>
-  )
-}
-
-function SampleLogbookPage({ drafts }: { drafts: JumpFormValues[] }) {
-  const columns = [
-    { label: 'No.', x: 14 },
-    { label: 'Date', x: 52 },
-    { label: 'Exit', x: 118 },
-    { label: 'Open', x: 168 },
-    { label: 'Delay', x: 216 },
-    { label: 'Details', x: 262 },
-  ]
-  const rowHeight = 46
-  return (
-    <svg viewBox="0 0 420 300" role="img" aria-label="Photo of a handwritten logbook page" className="w-full rounded-panel border border-line">
-      <rect width={420} height={300} fill="#FCFBF8" />
-      {columns.map((column) => (
-        <text key={column.label} x={column.x} y={26} fontSize={11} fill="#666E7E">
-          {column.label}
-        </text>
-      ))}
-      {Array.from({ length: 7 }, (_, index) => (
-        <line key={index} x1={0} x2={420} y1={36 + index * rowHeight} y2={36 + index * rowHeight} stroke="#D8DEE7" strokeWidth={1} />
-      ))}
-      {columns.slice(1).map((column, index) => (
-        <line key={column.label} x1={column.x - 8} x2={column.x - 8} y1={14} y2={300} stroke={index === 0 ? '#B4232C' : '#E0B4B7'} strokeWidth={index === 0 ? 1.25 : 0.9} opacity={0.75} />
-      ))}
-      {drafts.map((draft, index) => {
-        const y = 36 + index * rowHeight + 30
-        const deploy = numberOrNull(draft.deployAltitudeFt)
-        const writtenDeploy = deploy !== null && deploy < 1000 ? deploy * 10 : deploy
-        const cells = [
-          draft.jumpNumber || '6?',
-          draft.date ? `${draft.date.slice(8, 10)}/${draft.date.slice(5, 7)}` : '',
-          draft.exitAltitudeFt,
-          writtenDeploy === null ? '' : String(writtenDeploy),
-          draft.delaySeconds,
-          draft.description.slice(0, 24),
-        ]
-        return (
-          <g key={index} fill="#1B2E5E" fontStyle="italic" fontSize={14} transform={`rotate(${index % 2 === 0 ? -0.5 : 0.35} 200 ${y})`}>
-            {cells.map((cell, cellIndex) => (
-              <text key={cellIndex} x={columns[cellIndex].x + (cellIndex % 2) * 2} y={y} opacity={cellIndex === 0 && !draft.jumpNumber ? 0.35 : 0.92}>
-                {cell}
-              </text>
-            ))}
-          </g>
-        )
-      })}
-    </svg>
   )
 }

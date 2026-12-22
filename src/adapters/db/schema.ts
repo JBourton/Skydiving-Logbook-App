@@ -128,6 +128,23 @@ export const tags = pgTable('tags', {
   uniquePerUser: unique('tags_user_name_unique').on(table.userId, table.name),
 }))
 
+// ─── logbook_pages (photographed pages; the photos live in Vercel Blob, ADR 0005) ───
+
+export const logbookPages = pgTable('logbook_pages', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  // users/{userId}/logbook-pages/{id}.jpg, so every photo sits under its owner's own prefix
+  storageKey: text('storage_key').notNull().unique(),
+  contentType: text('content_type').notNull(),
+  sizeBytes: integer('size_bytes').notNull(),
+  // which model read the page, so pages read by an older one can be found & read again
+  ocrModel: text('ocr_model').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true })
+    .notNull().defaultNow(),
+})
+
 // ─── jumps (the centre of gravity) ─────────────────────────────────────────
 
 export const jumps = pgTable('jumps', {
@@ -151,8 +168,9 @@ export const jumps = pgTable('jumps', {
   description: text('description'),
   authoriser: text('authoriser'),
 
-  // audit + lifecycle
-  ocrSourceId: uuid('ocr_source_id'),
+  // audit + lifecycle. The page a jump was read from: deleting the page keeps the jump, unlinked
+  ocrSourceId: uuid('ocr_source_id')
+    .references(() => logbookPages.id, { onDelete: 'set null' }),
   createdAt: timestamp('created_at', { withTimezone: true })
     .notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true })
@@ -282,6 +300,7 @@ export const usersRelations = relations(users, ({ many }) => ({
   tags: many(tags),
   qualifications: many(qualifications),
   signOffs: many(signOffs),
+  logbookPages: many(logbookPages),
 }))
 
 export const dropZonesRelations = relations(dropZones, ({ many }) => ({
@@ -295,10 +314,20 @@ export const jumpsRelations = relations(jumps, ({ one, many }) => ({
   dropZone: one(dropZones, {
     fields: [jumps.dropZoneId], references: [dropZones.id],
   }),
+  ocrSource: one(logbookPages, {
+    fields: [jumps.ocrSourceId], references: [logbookPages.id],
+  }),
   tags: many(jumpTags),
   equipment: many(jumpEquipment),
   partners: many(jumpPartners),
   photos: many(jumpPhotos),
+}))
+
+export const logbookPagesRelations = relations(logbookPages, ({ one, many }) => ({
+  user: one(users, {
+    fields: [logbookPages.userId], references: [users.id],
+  }),
+  jumps: many(jumps),
 }))
 
 export const tagsRelations = relations(tags, ({ one, many }) => ({

@@ -51,6 +51,8 @@ export type JumpDraft = {
   description?: string | null
   authoriser?: string | null
   ocrSourceId?: string | null
+  /** what the page says for the drop zone, kept so the review can show it when no listed drop zone matched */
+  dropZoneWritten?: string | null
 }
 
 export class DuplicateJumpNumberError extends Error {

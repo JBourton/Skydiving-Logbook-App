@@ -12,7 +12,7 @@ If you are a human reader: this is fine to skim, but the design rationale lives 
 
 The README is the human entry point; this file is yours.
 
-**Current implementation:** domain types and rules (including BS progression, currency and logbook stats), repository ports, in-memory and Drizzle adapters, a generated migration, Vitest contract tests on PGlite, and the Next.js 16 frontend. Run it on sample data with `DATA_SOURCE=demo` in `.env.local`. Auth, OCR, storage and Biome are not built yet.
+**Current implementation:** domain types and rules (including BS progression, currency and logbook stats), repository ports, in-memory and Drizzle adapters, a generated migration, Vitest contract tests on PGlite, and the Next.js 16 frontend. Run it on sample data with `DATA_SOURCE=demo` in `.env.local`. Sign-in, drop zone requests and page scanning (OCR and storage, each behind its own port) are built too. Biome is not set up yet.
 
 ## 2. Hard rules
 
@@ -46,7 +46,7 @@ These cannot be relaxed without an explicit decision recorded as an ADR:
 | Validation rules, currency calculation, progression logic | `src/domain/` | Pure functions |
 | Tag rules: starter set, carry-over & retirement | `src/domain/tag-rules.ts` | Edit the settings object; Settings offers anything new |
 | Interface for OCR, storage, auth, DB | `src/ports/` | TS interfaces only |
-| Gemini / R2 / Entra / Drizzle implementations | `src/adapters/` | One file per adapter |
+| Gemini / Vercel Blob / Entra / Drizzle implementations | `src/adapters/` | One file per adapter |
 | Composition root (wiring) | `src/lib/services.ts` | Reads env, picks adapters |
 | React UI | `src/components/` | Server components by default |
 | Routes / server actions | `src/app/` | Thin — delegate to domain |
@@ -105,11 +105,13 @@ Never commit if `pnpm typecheck` fails.
 - **Adding a `console.log` "just for now".** Use the logger.
 - **Treating OCR output as truth.** Extracted jumps are always `JumpDraft`, never `Jump`. They become `Jump` only after the human review screen commits them.
 - **Hard-coding tag IDs or names.** Tags are user-editable and can be renamed. Read them by canonical key, never by ID or name. Every tag rule (starter set, carry-over, retirement suggestions) lives in `src/domain/tag-rules.ts`.
-- **Reading unbuilt features from anywhere but `getPreviewOnlyData()`.** Partners, weather, OCR drafts and progression have no ports yet. Their sample data comes through that one function so it can be deleted field by field as each port lands.
+- **Reading unbuilt features from anywhere but `getPreviewOnlyData()`.** Partners, weather and your own goals have no ports yet. Their sample data comes through that one function so it can be deleted field by field as each port lands.
 - **Using viewport breakpoints for components that live in columns.** Components like `JumpList` respond to their container (`@container` with `@4xl:` variants) so they work in a sidebar and full width alike.
 - **Writing to `jump_tags` or `jump_equipment` outside `JumpRepository`.** A jump's tags and gear are saved with the jump in one statement, by passing `tagIds` and `equipmentIds` to `create` or `update`. Writing the links separately brings back the half-saved jump this design removed.
 - **Importing `src/lib/jump-form.ts` into a client component.** It holds the Zod schema, so the browser would download Zod. Client components take form types and empty states from `src/lib/form-state.ts` instead.
 - **Listing drop zones for a user with `list()`.** `list()` is the verified catalogue alone. Anything a user sees reads `listVisibleTo(userId)`, which adds their own requests and nobody else's ([ADR 0004](docs/adr/0004-drop-zone-requests.md)).
+- **Setting `ocrSourceId` from form input.** Which page a jump was read from is set by the server, from a page `checkReviewedJumps` has confirmed is the user's, never parsed from a form ([ADR 0005](docs/adr/0005-scanning-logbook-pages.md)).
+- **Deleting a stored photo's row first.** Delete the object from storage, then its row, so a failure leaves a row that can be deleted again rather than a photo nothing points at.
 - **Writing tests that hit the network.** Use the in-memory adapters in `src/adapters/memory/`, or PGlite for the Drizzle contract tests. Never connect to Neon.
 
 ## 7. When to ask, when to act

@@ -25,7 +25,7 @@ The codebase is organised in four concentric layers, with imports allowed only i
 │      ↓ uses                                         │
 │  ports/                                             │   ← Interfaces (contracts)
 │      ↑ implements                                   │
-│  adapters/                                          │   ← Gemini, R2, Entra, Drizzle...
+│  adapters/                                          │   ← Gemini, Vercel Blob, Entra, Drizzle...
 │      ↑ uses                                         │
 │  domain/                                            │   ← Pure business logic
 └─────────────────────────────────────────────────────┘
@@ -36,7 +36,7 @@ The codebase is organised in four concentric layers, with imports allowed only i
 - **`adapters/`** holds concrete implementations of those interfaces. There is typically one production adapter per port (for example `adapters/db/drizzle-jump-repository.ts`) and one in-memory adapter (`adapters/memory/jump-repository.ts`) that the tests and demo mode share.
 - **`app/`** and **`components/`** are the Next.js routes and React UI. They consume `ports/` via a composition root and never import from `adapters/` directly.
 
-Two seams in `src/lib/` keep the edges honest. `services.ts` is the composition root: `DATA_SOURCE=demo` makes it hand out the in-memory adapters seeded with a sample logbook, so the whole UI runs with no database. `current-user.ts` is the only place a page gets a `userId`, so sign-in replaces one function. Features whose ports don't exist yet (partners, weather, OCR drafts, your own goals) read from `getPreviewOnlyData()`, which returns sample data in demo mode and empty values otherwise; each field is deleted as its port lands.
+Two seams in `src/lib/` keep the edges honest. `services.ts` is the composition root: `DATA_SOURCE=demo` makes it hand out the in-memory adapters seeded with a sample logbook, so the whole UI runs with no database. `current-user.ts` is the only place a page gets a `userId`, so sign-in replaces one function. Features whose ports don't exist yet (partners, weather, your own goals) read from `getPreviewOnlyData()`, which returns sample data in demo mode and empty values otherwise; each field is deleted as its port lands.
 
 This is the ports-and-adapters (a.k.a. hexagonal) pattern. It is the single most important architectural decision in this repo. See [`adr/0001-ports-and-adapters.md`](adr/0001-ports-and-adapters.md).
 
@@ -66,38 +66,43 @@ Notable design choices:
 - **Licences, grades and sign-offs are dated rows.** `qualifications` holds each licence or grade held and `sign_offs` each checklist item an instructor has signed, both with an optional `jump_id` for the jump it was signed on (`ON DELETE SET NULL`, so deleting a jump never deletes an award). Codes are text checked by the domain instead of database enums, so a new grade needs no migration, and `awarded_on` is required, borrowing the sign-off jump's date when the real one is lost. [ADR 0003](adr/0003-progression-tables.md) has the reasoning. The `ProgressionRepository` port reads and writes them, and a jump link only lands on one of the user's own active jumps, the same rule tags and gear follow.
 - **A jump and its links are saved in one statement.** `JumpRepository.create` and `update` write `jump_tags` and `jump_equipment` in the same SQL statement as the jump, using data-modifying CTEs, so Postgres stores all of it or none of it. Neon's HTTP driver can't hold a transaction open, and a single statement doesn't need one. Nothing else writes those link tables, and the in-memory adapters share one store (`src/adapters/memory/store.ts`) for the same reason.
 - **Drop zones are one shared catalogue, and a request stays private until it's verified.** A missing drop zone can be requested from the jump form. It's saved straight away with `verified_at` null and `created_by_user_id` set to the requester, so only they see it (`listVisibleTo`), and a GitHub issue asks the maintainer to check it. Adding the `verified` label to that issue puts it in everyone's catalogue. `list()` is the verified catalogue alone. [ADR 0004](adr/0004-drop-zone-requests.md) has the reasoning.
+- **A scanned page keeps its photo.** `logbook_pages` records each photographed page: where its photo is stored, its size and the model that read it. `jumps.ocr_source_id` points at the page a jump was read from, `ON DELETE SET NULL`, so a jump outlives its page ([ADR 0005](adr/0005-scanning-logbook-pages.md)).
 - **`jump_partners` references other users by `user_id` if they exist on the platform, otherwise stores a free-text name.** This is how the multi-user-ready model handles the "I jumped with a friend who isn't on the app" case.
-- **Photos are stored in object storage, not the database.** The `jump_photos` table holds R2 keys and metadata; bytes live in R2.
+- **Photos are stored in object storage, not the database.** The `jump_photos` table holds storage keys and metadata; bytes live in object storage.
 
 The full schema is in `src/adapters/db/schema.ts` and is the source of truth — Drizzle generates types from it.
 
 ## 4. The OCR pipeline
 
-OCR is the most novel part of the application. The pipeline runs in three stages:
+OCR is the most novel part of the application, and [ADR 0005](adr/0005-scanning-logbook-pages.md) records how it's built. A page goes through four steps:
 
 ```
-[ image upload ]
-       │
+[ photo, shrunk in the browser ]        ← lib/shrink-page-photo.ts
+       │  a JPEG at most 2,000 px across and under 1 MB
        ▼
-[ OcrProvider.extractJumpsFromImage ]   ← adapters/ocr/gemini.ts
-       │  returns JumpDraft[]
+[ readLogbookPageAction ]               ← lib/logbook-scans.ts
+       │  OcrProvider.extractJumpsFromImage     ← adapters/gemini/
+       │  keepVisibleDropZones                  ← domain/logbook-page.ts
+       │  StorageProvider.put, then LogbookPageRepository.create
+       ▼  JumpDraft[]
+[ Review screen ]                       ← app/(app)/jumps/import
+       │  the person edits, ticks and requests missing drop zones
        ▼
-[ Review screen ]                        ← app/(app)/jumps/import/review
-       │  user edits, accepts, rejects
+[ saveReviewedJumpsAction ]             ← lib/reviewed-jumps.ts
+       │  the page is theirs, every jump passes the jump form's schema,
+       │  and every drop zone is one they can see
        ▼
-[ JumpRepository.bulkInsert ]            ← adapters/db/...
-       │  validates against domain rules
-       ▼
-[ Jump records committed ]
+[ Jumps saved, each linked to its page ]
 ```
 
-Three constraints:
+Four constraints:
 
-1. The `OcrProvider` interface returns `JumpDraft[]`. Drafts are partial and possibly invalid — they have nullable fields and free-text discipline/tag suggestions.
-2. The review screen is the trust boundary. No code path commits a `Jump` without it (or an explicit manual-entry server action). This is enforced by type discipline: the repository accepts `NewJump`, never `JumpDraft`, and both manual entry and the review screen go through the same Zod schema in `src/lib/jump-form.ts`.
-3. The original photo is always retained alongside the committed jumps. The user can re-OCR a page later with a better model and reconcile differences.
+1. The `OcrProvider` interface returns `JumpDraft[]`. Drafts are partial and possibly invalid: their fields are nullable, and `dropZoneWritten` keeps what the page says for the drop zone.
+2. The review screen is the trust boundary. No code path commits a `Jump` without it (or an explicit manual-entry server action). This is enforced by type discipline: the repository accepts `NewJump`, never `JumpDraft`, and both manual entry and the review screen go through the same Zod schema in `src/lib/jump-form.ts`. That schema has no `ocrSourceId`: the save sets it from a page it has checked belongs to the user.
+3. The drop zone catalogue goes in the prompt. The reader gets the drop zones the user can see (`listVisibleTo`), the response schema only lets it answer with one of their ids or null, the domain drops any other id, and the save checks again.
+4. The original photo is always retained, in object storage under the user's own prefix and with the model that read it, so a page can be read again by a better model later.
 
-Swap path: a `claude.ts` or `azure-doc-ai.ts` adapter implementing `OcrProvider` is the only addition needed to change providers. Env var `OCR_PROVIDER` selects the active one.
+Swap path: an adapter implementing `OcrProvider`, plus the line in `src/lib/services.ts` that hands it out. Reading pages switches on when `GEMINI_API_KEY` and `BLOB_READ_WRITE_TOKEN` are set, and an `OCR_PROVIDER` setting to choose between readers waits for a second one.
 
 ## 5. Authentication
 
@@ -124,14 +129,14 @@ Why Entra: it's the dominant enterprise identity provider, the OIDC implementati
 
 ## 6. Storage layout
 
-R2 (or any S3-compatible bucket) holds two kinds of objects:
+Object storage, today a private Vercel Blob store, holds two kinds of objects:
 
 ```
 users/{userId}/logbook-pages/{uploadId}.jpg       ← raw scanned pages
 users/{userId}/jumps/{jumpId}/{photoId}.jpg       ← per-jump cropped photos & gear pics
 ```
 
-All paths are user-scoped. Signed URLs are generated server-side with short TTLs; clients never get bucket-wide credentials. The `StorageProvider` interface abstracts presigning, so swapping to Azure Blob is one adapter.
+All paths are user-scoped. Photos reach the server through a server action once the browser has shrunk them, and the server puts and deletes objects itself with the store's token, which never leaves the server. The store is private, so reading a photo needs that token too. A page's photo is deleted before its row, so a failure leaves a row that can be deleted again rather than a photo nothing points at. Signed URLs, for uploading straight to the bucket and for viewing a stored page, come with resumable reviews ([ADR 0005](adr/0005-scanning-logbook-pages.md)). Moving to an S3-compatible store such as Cloudflare R2, or to Azure Blob, is one more adapter.
 
 ## 7. Observability
 
@@ -171,5 +176,6 @@ Current ADRs:
 - [0002 — Auth.js v5 with JWT sessions for Microsoft Entra ID sign-in](adr/0002-auth-library.md)
 - [0003 — Progression tables](adr/0003-progression-tables.md)
 - [0004 — Drop zone requests, private until verified](adr/0004-drop-zone-requests.md)
+- [0005 — Scanning logbook pages](adr/0005-scanning-logbook-pages.md)
 
 Add a new ADR whenever a decision is non-obvious, expensive to reverse or one a future maintainer (or a future you) might second-guess.

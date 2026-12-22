@@ -2,32 +2,48 @@ import { createDatabaseClient } from '~/adapters/db/client'
 import { DrizzleDropZoneRepository } from '~/adapters/db/drizzle-drop-zone-repository'
 import { DrizzleEquipmentRepository } from '~/adapters/db/drizzle-equipment-repository'
 import { DrizzleJumpRepository } from '~/adapters/db/drizzle-jump-repository'
+import { DrizzleLogbookPageRepository } from '~/adapters/db/drizzle-logbook-page-repository'
 import { DrizzleProgressionRepository } from '~/adapters/db/drizzle-progression-repository'
 import { DrizzleTagRepository } from '~/adapters/db/drizzle-tag-repository'
 import { DrizzleUserRepository } from '~/adapters/db/drizzle-user-repository'
+import { GeminiOcrProvider } from '~/adapters/gemini/gemini-ocr-provider'
 import type { GitHubAppCredentials } from '~/adapters/github/github-app-token'
 import { GitHubCatalogueRequestSink } from '~/adapters/github/github-catalogue-request-sink'
 import { InMemoryCatalogueRequestSink } from '~/adapters/memory/catalogue-request-sink'
 import { InMemoryDropZoneRepository } from '~/adapters/memory/drop-zone-repository'
 import { InMemoryEquipmentRepository } from '~/adapters/memory/equipment-repository'
 import { InMemoryJumpRepository } from '~/adapters/memory/jump-repository'
+import { InMemoryLogbookPageRepository } from '~/adapters/memory/logbook-page-repository'
+import { InMemoryOcrProvider } from '~/adapters/memory/ocr-provider'
 import { InMemoryProgressionRepository } from '~/adapters/memory/progression-repository'
+import { InMemoryStorageProvider } from '~/adapters/memory/storage-provider'
 import { createInMemoryStore } from '~/adapters/memory/store'
 import { InMemoryTagRepository } from '~/adapters/memory/tag-repository'
 import { InMemoryUserRepository } from '~/adapters/memory/user-repository'
+import { VercelBlobStorageProvider } from '~/adapters/vercel-blob/vercel-blob-storage-provider'
 import { buildDemoLogbook, emptyPreviewOnlyData, type PreviewOnlyData } from '~/lib/demo-data'
 import { todayIsoDate } from '~/lib/format'
 import type { CatalogueRequestSink } from '~/ports/catalogue-request-sink'
 import type { DropZoneRepository } from '~/ports/drop-zone-repository'
 import type { EquipmentRepository } from '~/ports/equipment-repository'
 import type { JumpRepository } from '~/ports/jump-repository'
+import type { LogbookPageRepository } from '~/ports/logbook-page-repository'
+import type { OcrProvider } from '~/ports/ocr-provider'
 import type { ProgressionRepository } from '~/ports/progression-repository'
+import type { StorageProvider } from '~/ports/storage-provider'
 import type { TagRepository } from '~/ports/tag-repository'
 import type { UserRepository } from '~/ports/user-repository'
 
 // where drop zone requests become GitHub issues (ADR 0004). Neither part is secret, so they live here
 const catalogueRequestSettings = {
   repository: { owner: 'JBourton', name: 'Skydiving-Logbook-App' },
+}
+
+// reading logbook pages (ADR 0005). The model isn't secret, so it lives here, & trying another is this 1 line
+const pageScanningSettings = {
+  ocrModel: 'gemini-3.8-flash',
+  // anyone can send a public demo photo after photo, so it only keeps the newest few
+  demoPhotosKept: 20,
 }
 
 export type Services = {
@@ -38,6 +54,11 @@ export type Services = {
   progressionRepository: ProgressionRepository
   userRepository: UserRepository
   catalogueRequestSink: CatalogueRequestSink
+  logbookPageRepository: LogbookPageRepository
+  /** null until GEMINI_API_KEY is set, which keeps reading pages switched off */
+  ocrProvider: OcrProvider | null
+  /** null until BLOB_READ_WRITE_TOKEN is set, which keeps reading pages switched off too */
+  storageProvider: StorageProvider | null
 }
 
 type DemoState = { services: Services; previewOnly: PreviewOnlyData }
@@ -73,6 +94,10 @@ function getDemoState(): DemoState {
         userRepository: new InMemoryUserRepository(store),
         // the demo has no token, so requests go to a stand-in that takes them without opening anything
         catalogueRequestSink: new InMemoryCatalogueRequestSink(),
+        logbookPageRepository: new InMemoryLogbookPageRepository(store),
+        // & no Gemini or Vercel Blob either: any photo reads as the sample page, & photos stay in memory
+        ocrProvider: new InMemoryOcrProvider({ drafts: demoLogbook.importDrafts, modelName: 'demo-reader' }),
+        storageProvider: new InMemoryStorageProvider({ maxObjects: pageScanningSettings.demoPhotosKept }),
       },
       previewOnly: demoLogbook.previewOnly,
     }
@@ -99,7 +124,21 @@ export function getServices(): Services {
     progressionRepository: new DrizzleProgressionRepository(db),
     userRepository: new DrizzleUserRepository(db),
     catalogueRequestSink: new GitHubCatalogueRequestSink({ credentials: gitHubAppCredentials(), repository: catalogueRequestSettings.repository }),
+    logbookPageRepository: new DrizzleLogbookPageRepository(db),
+    ocrProvider: geminiOcrProvider(),
+    storageProvider: vercelBlobStorageProvider(),
   }
+}
+
+function geminiOcrProvider(): OcrProvider | null {
+  const apiKey = process.env.GEMINI_API_KEY
+  return apiKey ? new GeminiOcrProvider({ apiKey, model: pageScanningSettings.ocrModel }) : null
+}
+
+// connecting a Blob store to the project in Vercel adds this token, & without it a photo has nowhere to go
+function vercelBlobStorageProvider(): StorageProvider | null {
+  const token = process.env.BLOB_READ_WRITE_TOKEN
+  return token ? new VercelBlobStorageProvider({ token }) : null
 }
 
 // both or neither: with either missing, a request is still saved & just waits, unsent, until they're set

@@ -23,7 +23,6 @@ export type PreviewOnlyData = {
   isSample: boolean
   partnersByJumpId: ReadonlyMap<string, string[]>
   weatherByJumpId: ReadonlyMap<string, WeatherSnapshot>
-  importSample: { pageLabel: string; drafts: JumpDraft[] } | null
   customGoals: Array<{ label: string; done: boolean }>
 }
 
@@ -31,7 +30,6 @@ export const emptyPreviewOnlyData: PreviewOnlyData = {
   isSample: false,
   partnersByJumpId: new Map(),
   weatherByJumpId: new Map(),
-  importSample: null,
   customGoals: [],
 }
 
@@ -293,7 +291,8 @@ function demoImportDrafts(lastJump: Jump): JumpDraft[] {
     { ...base, jumpNumber: lastJump.jumpNumber + 1, deployAltitudeFt: 3500, delaySeconds: 58, description: '2-way with Mia, 5 points' },
     { ...base, jumpNumber: lastJump.jumpNumber + 2, deployAltitudeFt: 350, delaySeconds: 57, description: '3-way, 2 points then a funnel' },
     { ...base, jumpNumber: lastJump.jumpNumber + 3, deployAltitudeFt: 3500, delaySeconds: null, description: 'Solo, sit-fly drills (coach watching)' },
-    { ...base, jumpNumber: undefined, exitAltitudeFt: 5000, deployAltitudeFt: 4000, delaySeconds: 5, description: 'Hop & pop, last load' },
+    // read at a drop zone the sample catalogue doesn't have, so the review shows what the page says & offers to request it
+    { ...base, jumpNumber: undefined, dropZoneId: null, dropZoneWritten: 'Strathallan', exitAltitudeFt: 5000, deployAltitudeFt: 4000, delaySeconds: 5, description: 'Hop & pop, last load' },
   ]
 }
 
@@ -337,6 +336,8 @@ export function buildDemoLogbook(today: string): {
   jumpEquipment: Array<{ jumpId: string; equipmentId: string }>
   qualifications: Qualification[]
   signOffs: SignOff[]
+  /** what the demo's stand-in page reader reads off any photo it's given */
+  importDrafts: JumpDraft[]
   previewOnly: PreviewOnlyData
 } {
   const generated = generateDemoJumps(today)
@@ -353,11 +354,11 @@ export function buildDemoLogbook(today: string): {
     equipment: demoGear(jumps).items,
     jumpEquipment: demoGear(jumps).links,
     ...demoProgression(generated),
+    importDrafts: demoImportDrafts(lastJump),
     previewOnly: {
       isSample: true,
       partnersByJumpId: new Map(generated.filter((entry) => entry.partners.length > 0).map((entry) => [entry.jump.id, entry.partners])),
       weatherByJumpId: new Map(generated.map((entry) => [entry.jump.id, entry.weather])),
-      importSample: { pageLabel: 'Logbook page 11', drafts: demoImportDrafts(lastJump) },
       customGoals: [
         { label: 'Sit-fly in the tunnel before FF1 training', done: false },
         { label: 'Fly a canopy course at a boogie', done: false },

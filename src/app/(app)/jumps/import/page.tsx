@@ -1,15 +1,15 @@
 import type { Metadata } from 'next'
-import { saveReviewedJumpsAction } from '~/app/(app)/jumps/actions'
+import { discardLogbookPageAction, readLogbookPageAction, requestDropZoneAction, saveReviewedJumpsAction } from '~/app/(app)/jumps/actions'
 import { ImportFlow } from '~/components/ImportFlow'
 import { PageHeader } from '~/components/Primitives'
-import { toJumpFormValues } from '~/lib/jump-form'
-import { licenceHistoryFor, loadLogbook } from '~/lib/logbook-view'
+import { pageScanningServices } from '~/lib/logbook-scans'
+import { dropZoneOption, licenceHistoryFor, loadLogbook } from '~/lib/logbook-view'
+import { getServices } from '~/lib/services'
 
 export const metadata: Metadata = { title: 'Scan logbook pages' }
 
 export default async function ImportPage() {
   const view = await loadLogbook()
-  const sample = view.previewOnly.importSample
 
   return (
     <>
@@ -18,11 +18,13 @@ export default async function ImportPage() {
         lede="Photograph a page, check what was read against the photo, then save. Nothing reaches your logbook until you've looked at it."
       />
       <ImportFlow
-        initialDrafts={sample ? sample.drafts.map((draft) => toJumpFormValues(draft)) : []}
-        pageLabel={sample?.pageLabel ?? null}
-        // flips to true once an OcrProvider adapter is wired into the composition root
-        canReadPages={false}
-        dropZones={view.dropZones.map(({ id, name }) => ({ id, name }))}
+        // reading pages needs both a reader & somewhere to keep the photo, which come with their settings (ADR 0005)
+        canReadPages={pageScanningServices(getServices()) !== null}
+        isDemo={view.isDemo}
+        dropZones={view.dropZones.map(dropZoneOption)}
+        readPage={readLogbookPageAction}
+        discardPage={discardLogbookPageAction}
+        requestDropZone={requestDropZoneAction}
         action={saveReviewedJumpsAction}
         licenceHistory={licenceHistoryFor(view)}
       />
