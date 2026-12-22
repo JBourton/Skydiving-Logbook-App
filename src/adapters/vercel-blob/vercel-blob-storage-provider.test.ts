@@ -25,7 +25,7 @@ function fakeBlob(failWith?: Error) {
 describe('VercelBlobStorageProvider', () => {
   it("puts a photo privately at its own key, with the store's token, replacing anything already there", async () => {
     const blob = fakeBlob()
-    await new VercelBlobStorageProvider({ token: 'test-token', client: blob.client }).put(key, photo)
+    await new VercelBlobStorageProvider({ credentials: { token: 'test-token' }, client: blob.client }).put(key, photo)
 
     const [call] = blob.calls
     expect(call?.pathname).toBe(key)
@@ -34,20 +34,32 @@ describe('VercelBlobStorageProvider', () => {
     expect(call?.options.abortSignal).toBeInstanceOf(AbortSignal)
   })
 
+  it("on Vercel signs in with the store's id, which the SDK pairs with Vercel's OIDC token, so no token is passed", async () => {
+    const blob = fakeBlob()
+    const storage = new VercelBlobStorageProvider({ credentials: { storeId: 'store_test123' }, client: blob.client })
+    await storage.put(key, photo)
+    await storage.delete(key)
+
+    for (const call of blob.calls) {
+      expect(call.options.storeId).toBe('store_test123')
+      expect(call.options).not.toHaveProperty('token')
+    }
+  })
+
   it('deletes a photo by its key, with the token too', async () => {
     const blob = fakeBlob()
-    await new VercelBlobStorageProvider({ token: 'test-token', client: blob.client }).delete(key)
+    await new VercelBlobStorageProvider({ credentials: { token: 'test-token' }, client: blob.client }).delete(key)
 
     expect(blob.calls).toMatchObject([{ call: 'del', pathname: key, options: { token: 'test-token' } }])
   })
 
   it("counts deleting a photo that's already gone as done, so a delete can be tried again", async () => {
-    const storage = new VercelBlobStorageProvider({ token: 'test-token', client: fakeBlob(new BlobNotFoundError()).client })
+    const storage = new VercelBlobStorageProvider({ credentials: { token: 'test-token' }, client: fakeBlob(new BlobNotFoundError()).client })
     await expect(storage.delete(key)).resolves.toBeUndefined()
   })
 
   it('passes a failure on, so nothing goes on as if the photo were stored or gone', async () => {
-    const storage = new VercelBlobStorageProvider({ token: 'test-token', client: fakeBlob(new Error('Vercel Blob: Access denied')).client })
+    const storage = new VercelBlobStorageProvider({ credentials: { token: 'test-token' }, client: fakeBlob(new Error('Vercel Blob: Access denied')).client })
 
     await expect(storage.put(key, photo)).rejects.toThrow('Access denied')
     await expect(storage.delete(key)).rejects.toThrow('Access denied')

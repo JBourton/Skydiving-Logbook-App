@@ -2,6 +2,8 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-21
+- **Amended:** 2026-12-22, signing in to Vercel Blob with OIDC, since a store created in the project
+  sets only `BLOB_STORE_ID`
 - **Decider:** Project maintainer
 
 ## Context
@@ -89,11 +91,12 @@ run against both adapters.
   checked by Zod and a 60 s timeout. The thinking level is low, since reading handwriting is careful
   copying rather than reasoning, and the photo is sent at high media resolution. The model id is a
   setting in `src/lib/services.ts`.
-- **Vercel Blob**, in a private store, through Vercel's `@vercel/blob` SDK with the store's
-  `BLOB_READ_WRITE_TOKEN`. Private means every read needs that token, so a photo only ever reaches a
-  browser through the app. The SDK makes its own HTTP calls, so the adapter takes its `put` and `del`
+- **Vercel Blob**, in a private store, through Vercel's `@vercel/blob` SDK. On Vercel it signs in with
+  `BLOB_STORE_ID` and the short-lived OIDC token Vercel gives each function, so there's no long-lived
+  secret, and a read-write token works instead outside Vercel. Private means every read needs those
+  credentials, so a photo only ever reaches a browser through the app. The SDK makes its own HTTP calls, so the adapter takes its `put` and `del`
   as replaceable functions for the tests.
-- Without `GEMINI_API_KEY` or `BLOB_READ_WRITE_TOKEN`, reading pages stays switched off. Demo mode uses
+- Without `GEMINI_API_KEY` and `BLOB_STORE_ID`, reading pages stays switched off. Demo mode uses
   the in-memory reader, which reads any photo as the sample page.
 
 ## Consequences
@@ -120,8 +123,8 @@ run against both adapters.
 
 ### Neutral
 
-- Two new environment variables: `GEMINI_API_KEY`, and `BLOB_READ_WRITE_TOKEN`, which Vercel adds
-  when the Blob store is connected to the project.
+- Two new environment variables: `GEMINI_API_KEY`, and `BLOB_STORE_ID`, which Vercel adds when the
+  Blob store is created in the project.
 
 ## Alternatives considered
 

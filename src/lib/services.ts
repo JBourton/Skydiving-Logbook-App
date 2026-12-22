@@ -57,7 +57,7 @@ export type Services = {
   logbookPageRepository: LogbookPageRepository
   /** null until GEMINI_API_KEY is set, which keeps reading pages switched off */
   ocrProvider: OcrProvider | null
-  /** null until BLOB_READ_WRITE_TOKEN is set, which keeps reading pages switched off too */
+  /** null until BLOB_STORE_ID (or a read-write token) is set, which keeps reading pages switched off too */
   storageProvider: StorageProvider | null
 }
 
@@ -135,10 +135,13 @@ function geminiOcrProvider(): OcrProvider | null {
   return apiKey ? new GeminiOcrProvider({ apiKey, model: pageScanningSettings.ocrModel }) : null
 }
 
-// connecting a Blob store to the project in Vercel adds this token, & without it a photo has nowhere to go
+// a Blob store created in the Vercel project sets BLOB_STORE_ID, & on Vercel the SDK signs in with that &
+// Vercel's OIDC token. A read-write token is for running outside Vercel. With neither, a photo has nowhere to go
 function vercelBlobStorageProvider(): StorageProvider | null {
   const token = process.env.BLOB_READ_WRITE_TOKEN
-  return token ? new VercelBlobStorageProvider({ token }) : null
+  if (token) return new VercelBlobStorageProvider({ credentials: { token } })
+  const storeId = process.env.BLOB_STORE_ID
+  return storeId ? new VercelBlobStorageProvider({ credentials: { storeId } }) : null
 }
 
 // both or neither: with either missing, a request is still saved & just waits, unsent, until they're set

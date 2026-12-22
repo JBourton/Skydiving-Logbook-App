@@ -26,7 +26,7 @@ This is the running list of what's left to build, gathered from the frontend rev
 
 ## Scanning pages
 
-- [ ] Switch scanning on: `GEMINI_API_KEY` in Vercel (Production only, Sensitive), & a private Vercel Blob store connected to the project, which adds `BLOB_READ_WRITE_TOKEN` (ADR 0005)
+- [ ] Switch scanning on: `GEMINI_API_KEY` in Vercel (Production only, Sensitive), & a private Vercel Blob store created in the project, which adds `BLOB_STORE_ID` (ADR 0005)
 - [ ] Make a half-finished review resumable from the stored page, which brings `StorageProvider.get` & signed URLs
 - [ ] Read several pages in 1 go
 - [ ] Move the photos to an S3-compatible store such as R2 if they outgrow Vercel Blob's free 1 GB, which is 1 adapter

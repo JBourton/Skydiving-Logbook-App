@@ -102,7 +102,7 @@ Four constraints:
 3. The drop zone catalogue goes in the prompt. The reader gets the drop zones the user can see (`listVisibleTo`), the response schema only lets it answer with one of their ids or null, the domain drops any other id, and the save checks again.
 4. The original photo is always retained, in object storage under the user's own prefix and with the model that read it, so a page can be read again by a better model later.
 
-Swap path: an adapter implementing `OcrProvider`, plus the line in `src/lib/services.ts` that hands it out. Reading pages switches on when `GEMINI_API_KEY` and `BLOB_READ_WRITE_TOKEN` are set, and an `OCR_PROVIDER` setting to choose between readers waits for a second one.
+Swap path: an adapter implementing `OcrProvider`, plus the line in `src/lib/services.ts` that hands it out. Reading pages switches on when `GEMINI_API_KEY` and `BLOB_STORE_ID` are set, and an `OCR_PROVIDER` setting to choose between readers waits for a second one.
 
 ## 5. Authentication
 
@@ -136,7 +136,7 @@ users/{userId}/logbook-pages/{uploadId}.jpg       ← raw scanned pages
 users/{userId}/jumps/{jumpId}/{photoId}.jpg       ← per-jump cropped photos & gear pics
 ```
 
-All paths are user-scoped. Photos reach the server through a server action once the browser has shrunk them, and the server puts and deletes objects itself with the store's token, which never leaves the server. The store is private, so reading a photo needs that token too. A page's photo is deleted before its row, so a failure leaves a row that can be deleted again rather than a photo nothing points at. Signed URLs, for uploading straight to the bucket and for viewing a stored page, come with resumable reviews ([ADR 0005](adr/0005-scanning-logbook-pages.md)). Moving to an S3-compatible store such as Cloudflare R2, or to Azure Blob, is one more adapter.
+All paths are user-scoped. Photos reach the server through a server action once the browser has shrunk them, and the server puts and deletes objects itself, signing in with the short-lived OIDC token Vercel gives each function, so there's no long-lived storage secret at all. The store is private, so reading a photo needs those credentials too. A page's photo is deleted before its row, so a failure leaves a row that can be deleted again rather than a photo nothing points at. Signed URLs, for uploading straight to the bucket and for viewing a stored page, come with resumable reviews ([ADR 0005](adr/0005-scanning-logbook-pages.md)). Moving to an S3-compatible store such as Cloudflare R2, or to Azure Blob, is one more adapter.
 
 ## 7. Observability
 
