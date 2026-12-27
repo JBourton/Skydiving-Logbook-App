@@ -101,6 +101,7 @@ Never commit if `pnpm typecheck` fails.
 ## 6. Things agents commonly get wrong here
 
 - **Bypassing the ports layer.** Tempting to `import { db } from '~/adapters/db/drizzle'` directly in a route. Don't. Go through the repository interface in `src/ports/`.
+- **Calling a bare `select()` or `returning()` in a Drizzle repository.** Either asks for every column in `schema.ts`, even one the database doesn't have until the Migrate workflow runs, so name the columns in a map, & add a new one only once it's migrated. Inserts still list every column, so this doesn't cover them.
 - **Forgetting `userId` on a new query.** Every new query method needs it. A Biome rule to flag missing `userId` is planned; until it exists, check this in review.
 - **Adding a `console.log` "just for now".** Use the logger.
 - **Treating OCR output as truth.** Extracted jumps are always `JumpDraft`, never `Jump`. They become `Jump` only after the human review screen commits them.
