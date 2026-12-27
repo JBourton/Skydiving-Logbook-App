@@ -28,8 +28,9 @@ import { getServices } from '~/lib/services'
 
 export const metadata: Metadata = { title: 'Settings' }
 
+// I leave whitespace-nowrap off here, so a long label wraps on a phone rather than pushing the page sideways
 const quietButton =
-  'inline-flex min-h-12 items-center gap-2 whitespace-nowrap rounded-control border border-line bg-paper px-5 font-semibold text-ink transition-colors hover:border-ink hover:bg-haze'
+  'inline-flex min-h-12 items-center gap-2 rounded-control border border-line bg-paper px-5 py-2 font-semibold text-ink transition-colors hover:border-ink hover:bg-haze'
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>
 
