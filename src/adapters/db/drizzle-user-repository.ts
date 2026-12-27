@@ -4,15 +4,14 @@ import { users } from '~/adapters/db/schema'
 import { type ExternalIdentity, normaliseEmail, type ResolvedUser, type User } from '~/domain/user'
 import type { UserRepository } from '~/ports/user-repository'
 
-function toUser(row: typeof users.$inferSelect): User {
-  return {
-    id: row.id,
-    email: row.email,
-    displayName: row.displayName,
-    entraObjectId: row.entraObjectId,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
-  }
+// named for the same reason as the drop zone repository's columns (ADR 0004)
+const userColumns = {
+  id: users.id,
+  email: users.email,
+  displayName: users.displayName,
+  entraObjectId: users.entraObjectId,
+  createdAt: users.createdAt,
+  updatedAt: users.updatedAt,
 }
 
 export class DrizzleUserRepository implements UserRepository {
@@ -22,8 +21,8 @@ export class DrizzleUserRepository implements UserRepository {
     // Postgres errors on a malformed uuid rather than finding nothing, and this id can come from a
     // session cookie written by an older version of the app
     if (!isUuid(userId)) return null
-    const [row] = await this.db.select().from(users).where(eq(users.id, userId))
-    return row ? toUser(row) : null
+    const [row] = await this.db.select(userColumns).from(users).where(eq(users.id, userId))
+    return row ?? null
   }
 
   async findOrCreateByExternalIdentity(identity: ExternalIdentity): Promise<ResolvedUser> {
@@ -41,9 +40,9 @@ export class DrizzleUserRepository implements UserRepository {
           displayName: identity.displayName,
           entraObjectId: identity.providerUserId,
         })
-        .returning()
+        .returning(userColumns)
       if (!row) throw new Error('User insert returned no row')
-      return { user: toUser(row), created: true }
+      return { user: row, created: true }
     } catch (createUserError) {
       // two first sign-ins at once: whoever lost the race reads the winner's row instead of failing
       const raced = await this.recoverFromRace(createUserError, identity)
@@ -53,18 +52,18 @@ export class DrizzleUserRepository implements UserRepository {
   }
 
   private async findByProviderUserId(providerUserId: string): Promise<User | null> {
-    const [row] = await this.db.select().from(users).where(eq(users.entraObjectId, providerUserId))
-    return row ? toUser(row) : null
+    const [row] = await this.db.select(userColumns).from(users).where(eq(users.entraObjectId, providerUserId))
+    return row ?? null
   }
 
   private async findByEmail(email: string): Promise<User | null> {
     // compared lowercased on both sides, because rows written before sign-in existed kept whatever
     // casing was typed at the command line
     const [row] = await this.db
-      .select()
+      .select(userColumns)
       .from(users)
       .where(sql`lower(${users.email}) = ${normaliseEmail(email)}`)
-    return row ? toUser(row) : null
+    return row ?? null
   }
 
   private async linkIdentity(userId: string, identity: ExternalIdentity): Promise<User> {
@@ -77,9 +76,9 @@ export class DrizzleUserRepository implements UserRepository {
         updatedAt: new Date(),
       })
       .where(eq(users.id, userId))
-      .returning()
+      .returning(userColumns)
     if (!row) throw new Error(`User ${userId} disappeared while linking an identity to it`)
-    return toUser(row)
+    return row
   }
 
   private async recoverFromRace(error: unknown, identity: ExternalIdentity): Promise<ResolvedUser | null> {
