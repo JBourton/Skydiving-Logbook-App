@@ -149,6 +149,8 @@ All paths are user-scoped. Photos reach the server through a server action once 
 
 The default path is Vercel, which deploys by itself: a preview for every branch, and production whenever `main` changes. The CI workflow (`.github/workflows/ci.yml`) typechecks, tests and builds every pull request and every push to `main`, and `main` requires it to pass before a pull request can merge, so production only ever gets code that passed. Linting joins it once Biome is set up. Database migrations run as a separate, manually triggered workflow (`.github/workflows/migrate.yml`) against the production DB — never automatically on deploy. Its `DATABASE_URL` secret lives in a `production-database` environment, which only one other workflow uses: `.github/workflows/verify-drop-zone.yml` saves a requested drop zone when the maintainer adds the `verified` label to its issue ([ADR 0004](adr/0004-drop-zone-requests.md)).
 
+Since a merge deploys before its migration runs, a new column ships in 2 pull requests, the 1st holding only the files in `drizzle/` & the 2nd adding it to `schema.ts` with the code that uses it. Named column maps already protect reads & updates, however Drizzle's inserts list every column in `schema.ts`, so it's this ordering that protects them.
+
 Two alternative deployments are kept current in case the primary host needs to change:
 
 - **Cloudflare Pages** via the `wrangler` adapter. No credit-card-required free tier.

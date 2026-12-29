@@ -11,13 +11,34 @@ import type { JumpRepository } from '~/ports/jump-repository'
 // kept as an export so existing imports of Database from this file still work
 export type { Database }
 
+// named for the same reason as the drop zone repository's columns (ADR 0004). A select() from 1 of the
+// CTEs below is fine, since a CTE only has the columns its returning() names
+const jumpColumns = {
+  id: jumps.id,
+  userId: jumps.userId,
+  jumpNumber: jumps.jumpNumber,
+  date: jumps.date,
+  dropZoneId: jumps.dropZoneId,
+  aircraft: jumps.aircraft,
+  exitAltitudeFt: jumps.exitAltitudeFt,
+  deployAltitudeFt: jumps.deployAltitudeFt,
+  delaySeconds: jumps.delaySeconds,
+  canopySizeFt2: jumps.canopySizeFt2,
+  description: jumps.description,
+  authoriser: jumps.authoriser,
+  ocrSourceId: jumps.ocrSourceId,
+  createdAt: jumps.createdAt,
+  updatedAt: jumps.updatedAt,
+  archivedAt: jumps.archivedAt,
+}
+
 function isDuplicateJumpNumberError(error: unknown): boolean {
   return isUniqueViolation(error, 'jumps_user_number_unique')
 }
 
-// the columns a NewJump sets, shared by create & update. ocrSourceId stays out of updates, since it
+// the values a NewJump sets, shared by create & update. ocrSourceId stays out of updates, since it
 // records where a jump came from
-function jumpColumns(newJump: NewJump) {
+function jumpValues(newJump: NewJump) {
   return {
     jumpNumber: newJump.jumpNumber,
     date: newJump.date,
@@ -42,46 +63,24 @@ function idIn(column: typeof tags.id | typeof equipment.id, ids: readonly string
   return ids.length > 0 ? inArray(column, [...ids]) : sql`false`
 }
 
-
-function toJump(row: typeof jumps.$inferSelect): Jump {
-  return {
-    id: row.id,
-    userId: row.userId,
-    jumpNumber: row.jumpNumber,
-    date: row.date,
-    dropZoneId: row.dropZoneId,
-    aircraft: row.aircraft,
-    exitAltitudeFt: row.exitAltitudeFt,
-    deployAltitudeFt: row.deployAltitudeFt,
-    delaySeconds: row.delaySeconds,
-    canopySizeFt2: row.canopySizeFt2,
-    description: row.description,
-    authoriser: row.authoriser,
-    ocrSourceId: row.ocrSourceId,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
-    archivedAt: row.archivedAt,
-  }
-}
-
 export class DrizzleJumpRepository implements JumpRepository {
   constructor(private readonly db: Database) {}
 
   async create(userId: string, newJump: NewJump): Promise<Jump> {
-    const values = { userId, ...jumpColumns(newJump), ocrSourceId: newJump.ocrSourceId ?? null }
+    const values = { userId, ...jumpValues(newJump), ocrSourceId: newJump.ocrSourceId ?? null }
     const candidateTagIds = (newJump.tagIds ?? []).filter(isUuid)
     const candidateEquipmentIds = (newJump.equipmentIds ?? []).filter(isUuid)
 
     try {
       if (candidateTagIds.length === 0 && candidateEquipmentIds.length === 0) {
-        const [row] = await this.db.insert(jumps).values(values).returning()
+        const [row] = await this.db.insert(jumps).values(values).returning(jumpColumns)
         if (!row) throw new Error('Jump insert returned no row')
-        return toJump(row)
+        return row
       }
 
       // 1 statement: insert the jump, then link it to whichever of those tags & gear the user owns.
       // Postgres runs a statement all-or-nothing, so the jump & its links are saved together or not at all.
-      const insertedJump = this.db.$with('inserted_jump').as(this.db.insert(jumps).values(values).returning())
+      const insertedJump = this.db.$with('inserted_jump').as(this.db.insert(jumps).values(values).returning(jumpColumns))
       const addedTagLinks = this.db.$with('added_tag_links').as(
         this.db
           .insert(jumpTags)
@@ -106,7 +105,7 @@ export class DrizzleJumpRepository implements JumpRepository {
       )
       const [row] = await this.db.with(insertedJump, addedTagLinks, addedEquipmentLinks).select().from(insertedJump)
       if (!row) throw new Error('Jump insert returned no row')
-      return toJump(row)
+      return row
     } catch (createJumpError) {
       if (isDuplicateJumpNumberError(createJumpError)) throw new DuplicateJumpNumberError(userId, newJump.jumpNumber)
       throw createJumpError
@@ -115,7 +114,7 @@ export class DrizzleJumpRepository implements JumpRepository {
 
   async findById(userId: string, id: string): Promise<Jump | null> {
     const [row] = await this.db
-      .select()
+      .select(jumpColumns)
       .from(jumps)
       .where(
         and(
@@ -126,30 +125,30 @@ export class DrizzleJumpRepository implements JumpRepository {
       )
       .limit(1)
 
-    return row ? toJump(row) : null
+    return row ?? null
   }
 
   async listByUser(userId: string): Promise<Jump[]> {
     const rows = await this.db
-      .select()
+      .select(jumpColumns)
       .from(jumps)
       .where(and(eq(jumps.userId, userId), isNull(jumps.archivedAt)))
       .orderBy(asc(jumps.jumpNumber))
 
-    return rows.map(toJump)
+    return rows
   }
 
   async update(userId: string, id: string, changes: NewJump): Promise<Jump | null> {
     const updateJump = this.db
       .update(jumps)
-      .set({ ...jumpColumns(changes), updatedAt: new Date() })
+      .set({ ...jumpValues(changes), updatedAt: new Date() })
       .where(and(eq(jumps.userId, userId), eq(jumps.id, id), isNull(jumps.archivedAt)))
-      .returning()
+      .returning(jumpColumns)
 
     try {
       if (changes.tagIds === undefined && changes.equipmentIds === undefined) {
         const [row] = await updateJump
-        return row ? toJump(row) : null
+        return row ?? null
       }
 
       // 1 statement again: update the jump, then for tags &/or gear, unlink what's no longer wanted &
@@ -205,7 +204,7 @@ export class DrizzleJumpRepository implements JumpRepository {
         )
         .select()
         .from(updatedJump)
-      return row ? toJump(row) : null
+      return row ?? null
     } catch (updateJumpError) {
       if (isDuplicateJumpNumberError(updateJumpError)) throw new DuplicateJumpNumberError(userId, changes.jumpNumber)
       throw updateJumpError
@@ -224,27 +223,27 @@ export class DrizzleJumpRepository implements JumpRepository {
           isNull(jumps.archivedAt),
         ),
       )
-      .returning()
+      .returning(jumpColumns)
 
-    if (archived) return toJump(archived)
+    if (archived) return archived
 
     const [existing] = await this.db
-      .select()
+      .select(jumpColumns)
       .from(jumps)
       .where(and(eq(jumps.userId, userId), eq(jumps.id, id)))
       .limit(1)
 
-    return existing ? toJump(existing) : null
+    return existing ?? null
   }
 
   async listArchivedByUser(userId: string): Promise<Jump[]> {
     const rows = await this.db
-      .select()
+      .select(jumpColumns)
       .from(jumps)
       .where(and(eq(jumps.userId, userId), isNotNull(jumps.archivedAt)))
       .orderBy(desc(jumps.archivedAt), desc(jumps.jumpNumber))
 
-    return rows.map(toJump)
+    return rows
   }
 
   async restore(userId: string, id: string): Promise<Jump | null> {
@@ -254,16 +253,16 @@ export class DrizzleJumpRepository implements JumpRepository {
       .update(jumps)
       .set({ archivedAt: null, updatedAt: new Date() })
       .where(and(eq(jumps.userId, userId), eq(jumps.id, id), isNotNull(jumps.archivedAt)))
-      .returning()
-    if (restored) return toJump(restored)
+      .returning(jumpColumns)
+    if (restored) return restored
 
     // nothing to restore, either because it isn't archived (so I return it as it is) or it isn't theirs
     const [existing] = await this.db
-      .select()
+      .select(jumpColumns)
       .from(jumps)
       .where(and(eq(jumps.userId, userId), eq(jumps.id, id)))
       .limit(1)
-    return existing ? toJump(existing) : null
+    return existing ?? null
   }
 
   async deletePermanently(userId: string, id: string): Promise<Jump | null> {
@@ -273,7 +272,7 @@ export class DrizzleJumpRepository implements JumpRepository {
     // included since they still hold their numbers. jumps_user_number_unique is deferrable (migration
     // 0003), so it's checked when the statement finishes, not as each row moves. The links go with the
     // jump through on delete cascade, & awards & sign-offs just lose theirs (on delete set null).
-    const deletedJump = this.db.$with('deleted_jump').as(this.db.delete(jumps).where(and(eq(jumps.userId, userId), eq(jumps.id, id))).returning())
+    const deletedJump = this.db.$with('deleted_jump').as(this.db.delete(jumps).where(and(eq(jumps.userId, userId), eq(jumps.id, id))).returning(jumpColumns))
     const movedJumps = this.db.$with('moved_jumps').as(
       this.db
         .update(jumps)
@@ -282,7 +281,7 @@ export class DrizzleJumpRepository implements JumpRepository {
         .returning({ id: jumps.id }),
     )
     const [row] = await this.db.with(deletedJump, movedJumps).select().from(deletedJump)
-    return row ? toJump(row) : null
+    return row ?? null
   }
 
   async nextJumpNumber(userId: string): Promise<number> {

@@ -15,16 +15,39 @@ import {
 } from '~/domain/qualification'
 import type { ProgressionRepository } from '~/ports/progression-repository'
 
+// named for the same reason as the drop zone repository's columns (ADR 0004)
+const qualificationColumns = {
+  id: qualifications.id,
+  userId: qualifications.userId,
+  kind: qualifications.kind,
+  code: qualifications.code,
+  awardedOn: qualifications.awardedOn,
+  awardedBy: qualifications.awardedBy,
+  jumpId: qualifications.jumpId,
+  createdAt: qualifications.createdAt,
+}
+
+const signOffColumns = {
+  id: signOffs.id,
+  userId: signOffs.userId,
+  qualificationCode: signOffs.qualificationCode,
+  itemKey: signOffs.itemKey,
+  signedOn: signOffs.signedOn,
+  signedBy: signOffs.signedBy,
+  jumpId: signOffs.jumpId,
+  createdAt: signOffs.createdAt,
+}
+
 // codes are plain text in Postgres (ADR 0003), so they're checked on the way out as well as on the way in.
 // A code the domain doesn't know means a grade was renamed without migrating its rows. That's a bug to
 // fix, so I'd rather it fail loudly here than quietly vanish from someone's Progress page.
-function toQualification(row: typeof qualifications.$inferSelect): Qualification {
+function toQualification(row: Pick<typeof qualifications.$inferSelect, keyof typeof qualificationColumns>): Qualification {
   const { code } = row
   if (!isLicenceCode(code) && !isGradeCode(code)) throw new Error(`Qualification ${row.id} has a code the domain doesn't know: ${code}`)
   return { id: row.id, userId: row.userId, kind: row.kind, code, awardedOn: row.awardedOn, awardedBy: row.awardedBy, jumpId: row.jumpId, createdAt: row.createdAt }
 }
 
-function toSignOff(row: typeof signOffs.$inferSelect): SignOff {
+function toSignOff(row: Pick<typeof signOffs.$inferSelect, keyof typeof signOffColumns>): SignOff {
   const { qualificationCode } = row
   if (!isGradeCode(qualificationCode)) throw new Error(`Sign-off ${row.id} counts towards a grade the domain doesn't know: ${qualificationCode}`)
   return { id: row.id, userId: row.userId, qualificationCode, itemKey: row.itemKey, signedOn: row.signedOn, signedBy: row.signedBy, jumpId: row.jumpId, createdAt: row.createdAt }
@@ -42,7 +65,7 @@ export class DrizzleProgressionRepository implements ProgressionRepository {
   }
 
   async listQualifications(userId: string): Promise<Qualification[]> {
-    const rows = await this.db.select().from(qualifications).where(eq(qualifications.userId, userId))
+    const rows = await this.db.select(qualificationColumns).from(qualifications).where(eq(qualifications.userId, userId))
     return rows.map(toQualification).sort(compareQualifications)
   }
 
@@ -58,7 +81,7 @@ export class DrizzleProgressionRepository implements ProgressionRepository {
           awardedBy: newQualification.awardedBy ?? null,
           jumpId: this.ownActiveJumpId(userId, newQualification.jumpId),
         })
-        .returning()
+        .returning(qualificationColumns)
       if (!row) throw new Error('Qualification insert returned no row')
       return toQualification(row)
     } catch (recordQualificationError) {
@@ -74,7 +97,7 @@ export class DrizzleProgressionRepository implements ProgressionRepository {
   }
 
   async listSignOffs(userId: string): Promise<SignOff[]> {
-    const rows = await this.db.select().from(signOffs).where(eq(signOffs.userId, userId))
+    const rows = await this.db.select(signOffColumns).from(signOffs).where(eq(signOffs.userId, userId))
     return rows.map(toSignOff).sort(compareSignOffs)
   }
 
@@ -90,7 +113,7 @@ export class DrizzleProgressionRepository implements ProgressionRepository {
           signedBy: newSignOff.signedBy ?? null,
           jumpId: this.ownActiveJumpId(userId, newSignOff.jumpId),
         })
-        .returning()
+        .returning(signOffColumns)
       if (!row) throw new Error('Sign-off insert returned no row')
       return toSignOff(row)
     } catch (recordSignOffError) {

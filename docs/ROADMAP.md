@@ -13,7 +13,6 @@ This is the running list of what's left to build, gathered from the frontend rev
 - [ ] Switch drop zone requests on: create the GitHub App (Issues: read & write, this repository only), add the `drop-zone-request` & `verified` labels, & set `GITHUB_APP_ID` & `GITHUB_APP_PRIVATE_KEY` in Vercel as Production only & Sensitive (ADR 0004)
 - [ ] Merge duplicate drop zone requests when verifying, moving the 2nd request's jumps onto the 1st
 - [ ] Show a turned-down drop zone request as turned down, rather than still waiting to be checked
-- [ ] Name the columns in every repository's selects, as the drop zone one does, so a migration adding a column can't break live queries before the Migrate workflow runs
 - [x] Show archived jumps somewhere, with a way to bring them back
 
 ## Sign-in

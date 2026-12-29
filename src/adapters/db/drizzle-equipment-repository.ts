@@ -4,9 +4,26 @@ import { equipment, jumpEquipment } from '~/adapters/db/schema'
 import { compareEquipment, type EquipmentItem, type NewEquipmentItem } from '~/domain/equipment'
 import type { EquipmentRepository } from '~/ports/equipment-repository'
 
+// named for the same reason as the drop zone repository's columns (ADR 0004). The purchase price is left
+// out, since nothing reads it yet
+const equipmentColumns = {
+  id: equipment.id,
+  userId: equipment.userId,
+  kind: equipment.kind,
+  make: equipment.make,
+  model: equipment.model,
+  serialNumber: equipment.serialNumber,
+  sizeFt2: equipment.sizeFt2,
+  purchaseDate: equipment.purchaseDate,
+  retiredAt: equipment.retiredAt,
+  notes: equipment.notes,
+  createdAt: equipment.createdAt,
+  updatedAt: equipment.updatedAt,
+}
+
 // purchase_date is a timestamp column, but it only ever means a calendar day, so I pin it to UTC
 // midnight on the way in & read the date back out on the way out
-function toEquipmentItem(row: typeof equipment.$inferSelect): EquipmentItem {
+function toEquipmentItem(row: Pick<typeof equipment.$inferSelect, keyof typeof equipmentColumns>): EquipmentItem {
   return {
     id: row.id,
     userId: row.userId,
@@ -23,7 +40,7 @@ function toEquipmentItem(row: typeof equipment.$inferSelect): EquipmentItem {
   }
 }
 
-function equipmentColumns(item: NewEquipmentItem) {
+function equipmentValues(item: NewEquipmentItem) {
   return {
     kind: item.kind,
     make: item.make ?? null,
@@ -39,12 +56,12 @@ export class DrizzleEquipmentRepository implements EquipmentRepository {
   constructor(private readonly db: Database) {}
 
   async listByUser(userId: string): Promise<EquipmentItem[]> {
-    const rows = await this.db.select().from(equipment).where(eq(equipment.userId, userId))
+    const rows = await this.db.select(equipmentColumns).from(equipment).where(eq(equipment.userId, userId))
     return rows.map(toEquipmentItem).sort(compareEquipment)
   }
 
   async create(userId: string, newItem: NewEquipmentItem): Promise<EquipmentItem> {
-    const [row] = await this.db.insert(equipment).values({ userId, ...equipmentColumns(newItem) }).returning()
+    const [row] = await this.db.insert(equipment).values({ userId, ...equipmentValues(newItem) }).returning(equipmentColumns)
     if (!row) throw new Error('Equipment insert returned no row')
     return toEquipmentItem(row)
   }
@@ -53,9 +70,9 @@ export class DrizzleEquipmentRepository implements EquipmentRepository {
     if (!isUuid(id)) return null
     const [row] = await this.db
       .update(equipment)
-      .set({ ...equipmentColumns(changes), updatedAt: new Date() })
+      .set({ ...equipmentValues(changes), updatedAt: new Date() })
       .where(and(eq(equipment.userId, userId), eq(equipment.id, id)))
-      .returning()
+      .returning(equipmentColumns)
     return row ? toEquipmentItem(row) : null
   }
 
@@ -65,7 +82,7 @@ export class DrizzleEquipmentRepository implements EquipmentRepository {
       .update(equipment)
       .set({ retiredAt: retired ? new Date() : null, updatedAt: new Date() })
       .where(and(eq(equipment.userId, userId), eq(equipment.id, id)))
-      .returning()
+      .returning(equipmentColumns)
     return row ? toEquipmentItem(row) : null
   }
 
@@ -77,11 +94,15 @@ export class DrizzleEquipmentRepository implements EquipmentRepository {
   }
 
   async equipmentByJump(userId: string): Promise<Map<string, EquipmentItem[]>> {
-    const rows = await this.db.select().from(jumpEquipment).innerJoin(equipment, eq(jumpEquipment.equipmentId, equipment.id)).where(eq(equipment.userId, userId))
+    const rows = await this.db
+      .select({ jumpId: jumpEquipment.jumpId, item: equipmentColumns })
+      .from(jumpEquipment)
+      .innerJoin(equipment, eq(jumpEquipment.equipmentId, equipment.id))
+      .where(eq(equipment.userId, userId))
 
     const equipmentByJumpId = new Map<string, EquipmentItem[]>()
     for (const row of rows) {
-      equipmentByJumpId.set(row.jump_equipment.jumpId, [...(equipmentByJumpId.get(row.jump_equipment.jumpId) ?? []), toEquipmentItem(row.equipment)])
+      equipmentByJumpId.set(row.jumpId, [...(equipmentByJumpId.get(row.jumpId) ?? []), toEquipmentItem(row.item)])
     }
     for (const jumpsEquipment of equipmentByJumpId.values()) jumpsEquipment.sort(compareEquipment)
     return equipmentByJumpId

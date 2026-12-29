@@ -88,6 +88,13 @@ pnpm db:generate
 pnpm db:migrate
 ```
 
+A new column goes out in 2 pull requests, since Drizzle's inserts name every column in `schema.ts`, including ones the database doesn't have yet.
+
+1. Edit `schema.ts`, run both commands above, then commit `drizzle/` without the `schema.ts` edit. Merge it & run the Migrate workflow.
+2. Add the column to `schema.ts` along with the code that uses it. `pnpm db:generate` should now write nothing.
+
+The column has to be nullable or have a default, since the app carries on inserting rows without it. Until the 2nd pull request merges, don't run `pnpm db:generate` for anything else, as it would write a `DROP COLUMN`.
+
 For e2e changes:
 
 ```bash
@@ -101,6 +108,7 @@ Never commit if `pnpm typecheck` fails.
 ## 6. Things agents commonly get wrong here
 
 - **Bypassing the ports layer.** Tempting to `import { db } from '~/adapters/db/drizzle'` directly in a route. Don't. Go through the repository interface in `src/ports/`.
+- **Calling a bare `select()` or `returning()` in a Drizzle repository.** Either asks for every column in `schema.ts`, even one the database doesn't have until the Migrate workflow runs, so name the columns in a map, & add a new one only once it's migrated. Inserts list every column regardless, which is why a new column ships in 2 pull requests (section 5).
 - **Forgetting `userId` on a new query.** Every new query method needs it. A Biome rule to flag missing `userId` is planned; until it exists, check this in review.
 - **Adding a `console.log` "just for now".** Use the logger.
 - **Treating OCR output as truth.** Extracted jumps are always `JumpDraft`, never `Jump`. They become `Jump` only after the human review screen commits them.
