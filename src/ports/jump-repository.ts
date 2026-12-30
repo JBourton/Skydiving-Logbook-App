@@ -1,4 +1,4 @@
-import type { Jump, NewJump } from '~/domain/jump'
+import type { Jump, NewJump, NewJumpWithoutLinks } from '~/domain/jump'
 
 export interface JumpRepository {
   /**
@@ -7,6 +7,13 @@ export interface JumpRepository {
    * Any `tagIds` & `equipmentIds` are saved in the same step, so the jump & its links are stored together or not at all.
    */
   create(userId: string, newJump: NewJump): Promise<Jump>
+
+  /**
+   * Creates every one of these jumps for `userId`, or none of them, & returns them in jump number order.
+   * Throws DuplicateJumpNumberError, naming the 1st clash in the list, if a jumpNumber is already taken
+   * (by an archived jump too) or comes up twice in the list. An empty list saves nothing.
+   */
+  createMany(userId: string, newJumps: readonly NewJumpWithoutLinks[]): Promise<Jump[]>
 
   /** Returns null when the jump does not exist or is archived. */
   findById(userId: string, id: string): Promise<Jump | null>

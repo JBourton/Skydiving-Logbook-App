@@ -144,6 +144,68 @@ export function runJumpRepositoryContract(
       ).rejects.toBeInstanceOf(DuplicateJumpNumberError)
     })
 
+    it('creates a list of jumps together, details & all', async () => {
+      const userId = await harness.createUser()
+      const created = await harness.repository.createMany(userId, [
+        { jumpNumber: 12, date: '2026-06-02', description: 'Solo' },
+        { jumpNumber: 11, date: '2026-06-01', exitAltitudeFt: 13000, deployAltitudeFt: 3500, delaySeconds: 57 },
+      ])
+
+      expect(created).toMatchObject([
+        { userId, jumpNumber: 11, date: '2026-06-01', exitAltitudeFt: 13000, deployAltitudeFt: 3500, delaySeconds: 57, description: null, archivedAt: null },
+        { userId, jumpNumber: 12, date: '2026-06-02', exitAltitudeFt: null, description: 'Solo', archivedAt: null },
+      ])
+      expect(await harness.repository.listByUser(userId)).toEqual(created)
+    })
+
+    it('saves none of the list when a jump part way through takes a number already used', async () => {
+      const userId = await harness.createUser()
+      const existing = await harness.repository.create(userId, { jumpNumber: 22, date: '2026-06-01' })
+      const page = [20, 21, 22, 23].map((jumpNumber) => ({ jumpNumber, date: '2026-06-02' }))
+
+      await expect(harness.repository.createMany(userId, page)).rejects.toMatchObject({ name: 'DuplicateJumpNumberError', userId, jumpNumber: 22 })
+      expect(await harness.repository.listByUser(userId)).toEqual([existing])
+
+      // archiving hides the jump but it keeps its number, so the page still can't have it
+      await harness.repository.archive(userId, existing.id)
+      await expect(harness.repository.createMany(userId, page)).rejects.toMatchObject({ name: 'DuplicateJumpNumberError', jumpNumber: 22 })
+      expect(await harness.repository.listByUser(userId)).toEqual([])
+      expect((await harness.repository.listArchivedByUser(userId)).map((jump) => jump.id)).toEqual([existing.id])
+    })
+
+    it('saves none of the list when 2 of its jumps share a number', async () => {
+      const userId = await harness.createUser()
+      const page = [30, 31, 30].map((jumpNumber) => ({ jumpNumber, date: '2026-06-02' }))
+
+      await expect(harness.repository.createMany(userId, page)).rejects.toMatchObject({ name: 'DuplicateJumpNumberError', jumpNumber: 30 })
+      expect(await harness.repository.listByUser(userId)).toEqual([])
+    })
+
+    it("names the 1st clash in the list's own order when there are several", async () => {
+      const userId = await harness.createUser()
+      await harness.repository.createMany(userId, [40, 41].map((jumpNumber) => ({ jumpNumber, date: '2026-06-01' })))
+      const page = [42, 41, 40].map((jumpNumber) => ({ jumpNumber, date: '2026-06-02' }))
+
+      await expect(harness.repository.createMany(userId, page)).rejects.toMatchObject({ jumpNumber: 41 })
+    })
+
+    it("isn't bothered by someone else's jumps having the same numbers", async () => {
+      const userId = await harness.createUser()
+      const otherUserId = await harness.createUser()
+      const page = [50, 51].map((jumpNumber) => ({ jumpNumber, date: '2026-06-02' }))
+      await harness.repository.createMany(otherUserId, page)
+
+      expect((await harness.repository.createMany(userId, page)).map((jump) => jump.userId)).toEqual([userId, userId])
+      expect(await harness.repository.listByUser(otherUserId)).toHaveLength(2)
+    })
+
+    it('saves nothing for an empty list', async () => {
+      const userId = await harness.createUser()
+
+      expect(await harness.repository.createMany(userId, [])).toEqual([])
+      expect(await harness.repository.listByUser(userId)).toEqual([])
+    })
+
     it('excludes archived jumps from reads', async () => {
       const userId = await harness.createUser()
       const keep = await harness.repository.create(userId, {

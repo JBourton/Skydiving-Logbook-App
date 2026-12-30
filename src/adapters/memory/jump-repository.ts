@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { createInMemoryStore, type InMemoryStore } from '~/adapters/memory/store'
-import { DuplicateJumpNumberError, type Jump, type NewJump } from '~/domain/jump'
+import { DuplicateJumpNumberError, firstClashingJumpNumber, type Jump, type NewJump, type NewJumpWithoutLinks } from '~/domain/jump'
 import type { JumpRepository } from '~/ports/jump-repository'
 
 // the fields a NewJump sets, shared by create & update
@@ -19,6 +19,11 @@ function jumpFields(newJump: NewJump) {
   }
 }
 
+// a brand new row for the store, with the id & timestamps Postgres would fill in
+function createdJump(userId: string, newJump: NewJump, now: Date): Jump {
+  return { id: randomUUID(), userId, ...jumpFields(newJump), ocrSourceId: newJump.ocrSourceId ?? null, createdAt: now, updatedAt: now, archivedAt: null }
+}
+
 // the store's arrays are shared with the other in-memory repositories, so I swap their contents rather than the arrays
 function replaceContents<Item>(target: Item[], items: readonly Item[]): void {
   target.splice(0, target.length, ...items)
@@ -32,13 +37,24 @@ export class InMemoryJumpRepository implements JumpRepository {
       throw new DuplicateJumpNumberError(userId, newJump.jumpNumber)
     }
 
-    const now = new Date()
-    const jump: Jump = { id: randomUUID(), userId, ...jumpFields(newJump), ocrSourceId: newJump.ocrSourceId ?? null, createdAt: now, updatedAt: now, archivedAt: null }
+    const jump = createdJump(userId, newJump, new Date())
     // nothing below awaits, so the jump & its tags land together, like the Drizzle adapter's single statement
     this.store.jumps.push(jump)
     if (newJump.tagIds !== undefined) this.replaceTags(userId, jump.id, newJump.tagIds)
     if (newJump.equipmentIds !== undefined) this.replaceEquipment(userId, jump.id, newJump.equipmentIds)
     return { ...jump }
+  }
+
+  async createMany(userId: string, newJumps: readonly NewJumpWithoutLinks[]): Promise<Jump[]> {
+    // the whole list is checked before any of it is added, so a clash part way through leaves nothing behind
+    const takenNumbers = this.store.jumps.filter((jump) => jump.userId === userId).map((jump) => jump.jumpNumber)
+    const clashingNumber = firstClashingJumpNumber(takenNumbers, newJumps.map((newJump) => newJump.jumpNumber))
+    if (clashingNumber !== null) throw new DuplicateJumpNumberError(userId, clashingNumber)
+
+    const now = new Date()
+    const createdJumps = newJumps.map((newJump) => createdJump(userId, newJump, now))
+    this.store.jumps.push(...createdJumps)
+    return createdJumps.map((jump) => ({ ...jump })).sort((a, b) => a.jumpNumber - b.jumpNumber)
   }
 
   async findById(userId: string, id: string): Promise<Jump | null> {

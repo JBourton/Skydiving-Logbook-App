@@ -39,6 +39,12 @@ export type NewJump = {
   equipmentIds?: readonly string[]
 }
 
+/**
+ * A new jump with no tags or gear on it, which is what a scanned page gives. The 2 nevers make TypeScript
+ * refuse a jump that might carry them, instead of letting them get dropped without anyone noticing.
+ */
+export type NewJumpWithoutLinks = Omit<NewJump, 'tagIds' | 'equipmentIds'> & { tagIds?: never; equipmentIds?: never }
+
 export type JumpDraft = {
   jumpNumber?: number
   date?: string
@@ -53,6 +59,19 @@ export type JumpDraft = {
   ocrSourceId?: string | null
   /** what the page says for the drop zone, kept so the review can show it when no listed drop zone matched */
   dropZoneWritten?: string | null
+}
+
+/**
+ * The 1st of `newNumbers` that can't be used, because it's already taken or comes up earlier in the list.
+ * Null when they're all free.
+ */
+export function firstClashingJumpNumber(takenNumbers: readonly number[], newNumbers: readonly number[]): number | null {
+  const usedNumbers = new Set(takenNumbers)
+  for (const newNumber of newNumbers) {
+    if (usedNumbers.has(newNumber)) return newNumber
+    usedNumbers.add(newNumber)
+  }
+  return null
 }
 
 export class DuplicateJumpNumberError extends Error {

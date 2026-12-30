@@ -3,8 +3,10 @@ import { type Database, isUniqueViolation, isUuid } from '~/adapters/db/postgres
 import { equipment, jumpEquipment, jumpTags, jumps, tags } from '~/adapters/db/schema'
 import {
   DuplicateJumpNumberError,
+  firstClashingJumpNumber,
   type Jump,
   type NewJump,
+  type NewJumpWithoutLinks,
 } from '~/domain/jump'
 import type { JumpRepository } from '~/ports/jump-repository'
 
@@ -53,6 +55,11 @@ function jumpValues(newJump: NewJump) {
   }
 }
 
+// everything a brand new row sets, which is the only time ocrSourceId gets written
+function newJumpRow(userId: string, newJump: NewJump) {
+  return { userId, ...jumpValues(newJump), ocrSourceId: newJump.ocrSourceId ?? null }
+}
+
 // INSERT ... SELECT needs every link-table column in table order, created_at included
 function linkCreatedAt() {
   return sql<Date>`now()`.as('created_at')
@@ -67,7 +74,7 @@ export class DrizzleJumpRepository implements JumpRepository {
   constructor(private readonly db: Database) {}
 
   async create(userId: string, newJump: NewJump): Promise<Jump> {
-    const values = { userId, ...jumpValues(newJump), ocrSourceId: newJump.ocrSourceId ?? null }
+    const values = newJumpRow(userId, newJump)
     const candidateTagIds = (newJump.tagIds ?? []).filter(isUuid)
     const candidateEquipmentIds = (newJump.equipmentIds ?? []).filter(isUuid)
 
@@ -109,6 +116,26 @@ export class DrizzleJumpRepository implements JumpRepository {
     } catch (createJumpError) {
       if (isDuplicateJumpNumberError(createJumpError)) throw new DuplicateJumpNumberError(userId, newJump.jumpNumber)
       throw createJumpError
+    }
+  }
+
+  async createMany(userId: string, newJumps: readonly NewJumpWithoutLinks[]): Promise<Jump[]> {
+    // an insert with no rows isn't valid SQL
+    if (newJumps.length === 0) return []
+
+    try {
+      // 1 statement with a row per jump, so Postgres saves the lot or none of it. Neon's HTTP driver can't
+      // hold a transaction open, & this way it doesn't need to.
+      const createdJumps = await this.db
+        .insert(jumps)
+        .values(newJumps.map((newJump) => newJumpRow(userId, newJump)))
+        .returning(jumpColumns)
+      return createdJumps.sort((a, b) => a.jumpNumber - b.jumpNumber)
+    } catch (createJumpsError) {
+      if (!isDuplicateJumpNumberError(createJumpsError)) throw createJumpsError
+      const clashingNumber = await this.findClashingNumber(userId, newJumps.map((newJump) => newJump.jumpNumber))
+      // null means whatever clashed has gone again since, so all I can pass on is Postgres's own error
+      throw clashingNumber === null ? createJumpsError : new DuplicateJumpNumberError(userId, clashingNumber)
     }
   }
 
@@ -292,5 +319,14 @@ export class DrizzleJumpRepository implements JumpRepository {
 
     const highest = row?.highest
     return highest == null ? 1 : Number(highest) + 1
+  }
+
+  // Postgres only names the clashing number inside its error text, so I look it up instead
+  private async findClashingNumber(userId: string, newNumbers: readonly number[]): Promise<number | null> {
+    const takenRows = await this.db
+      .select({ jumpNumber: jumps.jumpNumber })
+      .from(jumps)
+      .where(and(eq(jumps.userId, userId), inArray(jumps.jumpNumber, [...newNumbers])))
+    return firstClashingJumpNumber(takenRows.map((row) => row.jumpNumber), newNumbers)
   }
 }
