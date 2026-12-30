@@ -1,7 +1,7 @@
 'use client'
 
 import { AlertTriangle, Camera } from 'lucide-react'
-import { useActionState, useState, useTransition } from 'react'
+import { useActionState, useEffect, useRef, useState, useTransition } from 'react'
 import { DropZoneRequester } from '~/components/DropZoneRequester'
 import { Button } from '~/components/Primitives'
 import { deployAltitudeWarning } from '~/domain/deploy-altitude'
@@ -38,6 +38,9 @@ const readProblems: Record<Exclude<PageReadResult['outcome'], 'read'> | 'could-n
   busy: 'The page reader is busy, or its free allowance has run out for now. Try again in a few minutes.',
   failed: "The page couldn't be read just now. Try again in a minute.",
 }
+
+// shared by every jump without errors, so it's the same object each render & DraftReview only reacts to real ones
+const noErrors: Partial<Record<JumpFormField, string>> = {}
 
 function numberOrNull(value: string): number | null {
   return value.trim() === '' || Number.isNaN(Number(value)) ? null : Number(value)
@@ -175,7 +178,14 @@ function PageReview({ page, dropZones, discardPage, requestDropZone, action, lic
   const [dropZoneOptions, setDropZoneOptions] = useState(dropZones)
   const [isConfirmingStartAgain, setIsConfirmingStartAgain] = useState(false)
   const [isDiscarding, startDiscarding] = useTransition()
+  const saveProblemRef = useRef<HTMLParagraphElement>(null)
   const keptDrafts = drafts.filter((draft) => draft.keep)
+
+  // the save button sticks to the bottom of the screen, so on a phone the message can be a long way above it.
+  // Moving focus there scrolls it into view, & every refused save is a new state, so it happens each time.
+  useEffect(() => {
+    if (state.formError) saveProblemRef.current?.focus()
+  }, [state])
 
   const updateDraft = (position: number, change: Partial<ReviewDraft> | { field: JumpFormField; value: string }) =>
     setDrafts((current) =>
@@ -236,7 +246,7 @@ function PageReview({ page, dropZones, discardPage, requestDropZone, action, lic
 
       <div className="flex flex-col gap-5">
         {state.formError ? (
-          <p role="alert" className="flex items-center gap-2.5 rounded-control border border-warn/35 bg-warn-soft px-4 py-3 font-semibold text-warn">
+          <p ref={saveProblemRef} tabIndex={-1} role="alert" className="flex items-center gap-2.5 rounded-control border border-warn/35 bg-warn-soft px-4 py-3 font-semibold text-warn">
             <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{state.formError}</span>
           </p>
@@ -246,7 +256,7 @@ function PageReview({ page, dropZones, discardPage, requestDropZone, action, lic
             key={draft.position}
             draft={draft}
             checks={checksFor(draft, numberOrNull(drafts[index - 1]?.values.jumpNumber ?? ''), licenceHistory)}
-            errors={state.errorsByDraft[draft.position] ?? {}}
+            errors={state.errorsByDraft[draft.position] ?? noErrors}
             dropZones={dropZoneOptions}
             requestDropZone={requestDropZone}
             onPickRequested={(dropZone) => pickRequestedDropZone(draft.position, dropZone)}
@@ -279,10 +289,17 @@ type DraftReviewProps = {
 }
 
 function DraftReview({ draft, checks, errors, dropZones, requestDropZone, onPickRequested, onChange }: DraftReviewProps) {
-  const needsAttention = checks.length > 0 || Object.keys(errors).length > 0
+  const hasErrors = Object.keys(errors).length > 0
+  const needsAttention = checks.length > 0 || hasErrors
   const [isOpen, setIsOpen] = useState(needsAttention)
   // each jump on the page has its own picker, so each needs its own id for the label & for focus to come back to
   const dropZonePickerId = `dropZoneId-${draft.position}`
+
+  // errors sit beside their fields, so a closed jump has to open for them to be seen
+  useEffect(() => {
+    if (Object.keys(errors).length > 0) setIsOpen(true)
+  }, [errors])
+
   const input = (field: JumpFormField, label: string, type: 'number' | 'date' | 'text' = 'number', className = '') => (
     <label className={`block ${className}`}>
       <span className="mb-1.5 block text-meta font-semibold text-ink-soft">{label}</span>
@@ -313,8 +330,8 @@ function DraftReview({ draft, checks, errors, dropZones, requestDropZone, onPick
           {isOpen ? 'Done' : needsAttention ? 'Check' : 'Edit'}
         </button>
       </div>
-      <p className={`text-meta ${checks.length > 0 ? 'font-semibold text-caution' : 'text-ink-soft'}`}>
-        {checks.length === 0 ? 'Looks complete' : `${checks.length} ${checks.length === 1 ? 'thing' : 'things'} to check`}
+      <p className={`text-meta ${needsAttention ? 'font-semibold text-caution' : 'text-ink-soft'}`}>
+        {checks.length > 0 ? `${checks.length} ${checks.length === 1 ? 'thing' : 'things'} to check` : hasErrors ? 'Needs another look' : 'Looks complete'}
       </p>
 
       {checks.length > 0 ? (
