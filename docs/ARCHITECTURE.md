@@ -64,7 +64,7 @@ Notable design choices:
 - **Jumps can be archived or deleted.** Edits are allowed (handwritten logbooks have errors too), and every jump has `created_at`, `updated_at`, and an `archived_at`. Archiving hides a jump but keeps its number, and the Archived jumps screen (`/jumps/archived`) restores it as it was. Deleting is for a jump logged by mistake: it removes the row and moves every later jump down by 1, so jump numbers stay a continuous count. `jumps_user_number_unique` is deferrable (migration 0003), which lets that renumber run as a single all-or-nothing statement.
 - **`tags` are user-owned.** A starter set, defined with the other tag rules (carry-over to the next jump and retirement suggestions) in `src/domain/tag-rules.ts`, is added from Settings today and will be added on first sign-in once auth exists. Users can rename, retire, delete, and add freely; a retired tag (`retired_at` set) is hidden from the jump form but stays on past jumps. Code never references tags by ID or name; always by `canonical_key` (e.g. `aff-1`, `fs`), which survives a rename.
 - **Licences, grades and sign-offs are dated rows.** `qualifications` holds each licence or grade held and `sign_offs` each checklist item an instructor has signed, both with an optional `jump_id` for the jump it was signed on (`ON DELETE SET NULL`, so deleting a jump never deletes an award). Codes are text checked by the domain instead of database enums, so a new grade needs no migration, and `awarded_on` is required, borrowing the sign-off jump's date when the real one is lost. [ADR 0003](adr/0003-progression-tables.md) has the reasoning. The `ProgressionRepository` port reads and writes them, and a jump link only lands on one of the user's own active jumps, the same rule tags and gear follow.
-- **A jump and its links are saved in one statement.** `JumpRepository.create` and `update` write `jump_tags` and `jump_equipment` in the same SQL statement as the jump, using data-modifying CTEs, so Postgres stores all of it or none of it. Neon's HTTP driver can't hold a transaction open, and a single statement doesn't need one. Nothing else writes those link tables, and the in-memory adapters share one store (`src/adapters/memory/store.ts`) for the same reason.
+- **A jump and its links are saved in one statement.** `JumpRepository.create` and `update` write `jump_tags` and `jump_equipment` in the same SQL statement as the jump, using data-modifying CTEs, so Postgres stores all of it or none of it. Neon's HTTP driver can't hold a transaction open, and a single statement doesn't need one. `createMany` is the same idea for a list of jumps: 1 multi-row `INSERT` saves every jump or none, for jumps without tags or gear. Nothing else writes those link tables, and the in-memory adapters share one store (`src/adapters/memory/store.ts`) for the same reason.
 - **Drop zones are one shared catalogue, and a request stays private until it's verified.** A missing drop zone can be requested from the jump form. It's saved straight away with `verified_at` null and `created_by_user_id` set to the requester, so only they see it (`listVisibleTo`), and a GitHub issue asks the maintainer to check it. Adding the `verified` label to that issue puts it in everyone's catalogue. `list()` is the verified catalogue alone. [ADR 0004](adr/0004-drop-zone-requests.md) has the reasoning.
 - **A scanned page keeps its photo.** `logbook_pages` records each photographed page: where its photo is stored, its size and the model that read it. `jumps.ocr_source_id` points at the page a jump was read from, `ON DELETE SET NULL`, so a jump outlives its page ([ADR 0005](adr/0005-scanning-logbook-pages.md)).
 - **`jump_partners` references other users by `user_id` if they exist on the platform, otherwise stores a free-text name.** This is how the multi-user-ready model handles the "I jumped with a friend who isn't on the app" case.
@@ -90,17 +90,19 @@ OCR is the most novel part of the application, and [ADR 0005](adr/0005-scanning-
        ▼
 [ saveReviewedJumpsAction ]             ← lib/reviewed-jumps.ts
        │  the page is theirs, every jump passes the jump form's schema,
-       │  and every drop zone is one they can see
+       │  every drop zone is one they can see and no number is taken,
+       │  then JumpRepository.createMany
        ▼
 [ Jumps saved, each linked to its page ]
 ```
 
-Four constraints:
+Five constraints:
 
 1. The `OcrProvider` interface returns `JumpDraft[]`. Drafts are partial and possibly invalid: their fields are nullable, and `dropZoneWritten` keeps what the page says for the drop zone.
 2. The review screen is the trust boundary. No code path commits a `Jump` without it (or an explicit manual-entry server action). This is enforced by type discipline: the repository accepts `NewJump`, never `JumpDraft`, and both manual entry and the review screen go through the same Zod schema in `src/lib/jump-form.ts`. That schema has no `ocrSourceId`: the save sets it from a page it has checked belongs to the user.
 3. The drop zone catalogue goes in the prompt. The reader gets the drop zones the user can see (`listVisibleTo`), the response schema only lets it answer with one of their ids or null, the domain drops any other id, and the save checks again.
 4. The original photo is always retained, in object storage under the user's own prefix and with the model that read it, so a page can be read again by a better model later.
+5. A page saves all or nothing. The checks run before anything is written, archived jumps' numbers included, and `createMany` then saves every ticked jump in one statement. A number taken in between comes back to the review screen as a message, with nothing saved and the review still there to correct.
 
 Swap path: an adapter implementing `OcrProvider`, plus the line in `src/lib/services.ts` that hands it out. Reading pages switches on when `GEMINI_API_KEY` and `BLOB_STORE_ID` are set, and an `OCR_PROVIDER` setting to choose between readers waits for a second one.
 
