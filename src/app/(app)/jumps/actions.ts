@@ -14,7 +14,7 @@ import { parseJumpForm, toJumpFormValues } from '~/lib/jump-form'
 import { log } from '~/lib/log'
 import { discardLogbookPage, pageScanningServices, readLogbookPage } from '~/lib/logbook-scans'
 import { dropZoneOption } from '~/lib/logbook-view'
-import { checkReviewedJumps } from '~/lib/reviewed-jumps'
+import { saveReviewedJumps } from '~/lib/reviewed-jumps'
 import { getServices } from '~/lib/services'
 import { PageReaderBusyError } from '~/ports/ocr-provider'
 
@@ -177,13 +177,10 @@ export async function discardLogbookPageAction(pageId: string): Promise<void> {
 
 export async function saveReviewedJumpsAction(_previousState: ReviewSaveState, formData: FormData): Promise<ReviewSaveState> {
   const userId = await getCurrentUserId()
-  const services = getServices()
   const submittedDrafts: unknown = JSON.parse(String(formData.get('drafts') ?? '[]'))
-  const checked = await checkReviewedJumps(services, userId, String(formData.get('pageId') ?? ''), submittedDrafts)
-  if (checked.kind === 'refused') return checked.state
-
-  for (const newJump of checked.jumps) await services.jumpRepository.create(userId, newJump)
+  const review = await saveReviewedJumps(getServices(), userId, String(formData.get('pageId') ?? ''), submittedDrafts)
+  if (review.kind === 'refused') return review.state
 
   revalidatePath('/', 'layout')
-  redirect(`/jumps?saved=${Math.max(...checked.jumps.map((newJump) => newJump.jumpNumber))}`)
+  redirect(`/jumps?saved=${review.lastJumpNumber}`)
 }

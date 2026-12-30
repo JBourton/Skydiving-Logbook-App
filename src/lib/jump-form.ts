@@ -1,11 +1,12 @@
 import { z } from 'zod'
 import { addDays } from '~/domain/calendar-date'
-import type { NewJump } from '~/domain/jump'
+import type { NewJumpWithoutLinks } from '~/domain/jump'
 import { type JumpFormField, type JumpFormState, type JumpFormValues, jumpFormFields } from '~/lib/form-state'
 import { todayIsoDate } from '~/lib/format'
 
 // the 1 place untrusted jump input becomes a NewJump. Manual entry & the OCR review screen both
-// come through here, which is what makes the review screen a real trust boundary.
+// come through here, which is what makes the review screen a real trust boundary. Tags & gear aren't in
+// this schema, so manual entry adds its own afterwards.
 
 function blankToNull(value: unknown): unknown {
   return typeof value === 'string' && value.trim() === '' ? null : value
@@ -54,7 +55,7 @@ export const jumpFormSchema = z
     { path: ['deployAltitudeFt'], message: 'Deploy altitude has to be below exit altitude' },
   )
 
-export function parseJumpForm(input: Record<string, unknown>): { newJump: NewJump } | { state: JumpFormState } {
+export function parseJumpForm(input: Record<string, unknown>): { newJump: NewJumpWithoutLinks } | { state: JumpFormState } {
   const parsed = jumpFormSchema.safeParse(input)
   if (parsed.success) return { newJump: parsed.data }
 
