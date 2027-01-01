@@ -8,7 +8,7 @@
 
 <p align="center"><a href="https://github.com/JBourton/Skydiving-Logbook-App/actions/workflows/ci.yml"><img src="https://github.com/JBourton/Skydiving-Logbook-App/actions/workflows/ci.yml/badge.svg" alt="CI status"></a></p>
 
-> **Early development.** The frontend, repository layer, sign-in & page scanning are built, & the app is live on Vercel with Microsoft sign-in & a real Neon database. Scanning switches on once its Gemini key & Vercel Blob store are set up. The whole app also runs on sample data in demo mode. It deploys for 1 user, however the data model has been multi-user since the 1st migration.
+> **Live & still growing.** The app runs on Vercel with Microsoft sign-in, a real Neon database & page scanning switched on. The whole app also runs on sample data in demo mode. It deploys for 1 user, however the data model has been multi-user since the 1st migration.
 
 ## Why it exists
 
@@ -85,7 +85,7 @@ pnpm dev
 
 Then open <http://localhost:3000>. Demo mode runs the whole app on an in-memory sample logbook, so it needs no database & anything you log disappears when the server restarts.
 
-To use a real database, remove `DATA_SOURCE` from `.env.local`, then add `DATABASE_URL` & `DEV_USER_ID` (the `id` of your row in the `users` table) before running `pnpm db:migrate` & `pnpm dev`. `DEV_USER_ID` only works in development, so a deploy without sign-in can't expose a real logbook.
+To use a real database, remove `DATA_SOURCE` from `.env.local`, add `DATABASE_URL` & run `pnpm db:migrate`. Then run `pnpm db:create-dev-user <email>`, put the id it prints in `DEV_USER_ID` & start `pnpm dev`. `DEV_USER_ID` only works in development, so a deploy without sign-in can't expose a real logbook. To sign in with Microsoft instead, set the Entra values & `AUTH_SECRET` described in [.env.example](.env.example).
 
 ## What's built & what's next
 
@@ -97,30 +97,30 @@ To use a real database, remove `DATA_SOURCE` from `.env.local`, then add `DATABA
 | Today, stats & year in review | Built | Currency, rolling totals, heatmap & personal bests |
 | Licence progression & currency | Built | Licences, grades & sign-offs are recorded in Settings & on Progress |
 | JSON backup | Built | `/api/export` |
+| Sign-in with Microsoft Entra ID | Built | Auth.js v5 with an allowlist & protected routes (ADR 0002) |
 | Tags & per-discipline currency | Built | Tick tags as you log, start from a starter set, retire old ones & manage them in Settings |
 | Gear & per-item history | Built | Track what you own, tick it as you log & see every jump each piece has been on |
 | Scanning logbook pages | Built | Gemini reads the photo & a private Vercel Blob store keeps it, once both are set up (ADR 0005) |
 | Jump partners & weather (beta) | Designed | Each needs its own port |
-| Sign-in with Microsoft Entra ID | Planned | Library choice pending in ADR 0002 |
 | PDF export & currency calendar (beta) | Planned | |
 
 *Designed* means the screen is built & shows sample data in demo mode, whilst with real data it shows an empty state until its store exists. The full running list lives in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## How it's built
 
-The app follows a ports-and-adapters architecture, so every external service sits behind an interface & can be replaced by writing a single new adapter. Free tiers & student credits expire, & consequently no provider is allowed to leak past its adapter into the rest of the code. A jump, its tags & its gear are saved in a single SQL statement, so they're stored together or not at all without needing a transaction. [ADR 0001](docs/adr/0001-ports-and-adapters.md) records the reasoning & [ARCHITECTURE.md](docs/ARCHITECTURE.md) covers the detail.
+The app follows a ports-and-adapters architecture, so the database, page reader, photo store & issue tracker each sit behind an interface & can be replaced by writing a new adapter. Free tiers & student credits expire, & consequently no provider is allowed to leak past its adapter into the rest of the code. Sign-in & analytics are the exceptions, since Auth.js & Vercel's analytics are wired in directly, however each is kept to a few files. A jump, its tags & its gear are saved in a single SQL statement, so they're stored together or not at all without needing a transaction. [ADR 0001](docs/adr/0001-ports-and-adapters.md) records the reasoning & [ARCHITECTURE.md](docs/ARCHITECTURE.md) covers the detail.
 
 ### System architecture
 
 <p align="center"><img src="docs/architecture_diagrams/skydive_log_system_architecture.svg" alt="System architecture diagram" width="85%"></p>
 
-The diagram follows a request from the browser to the data. The Next.js 16 app reaches the database only through the repository layer, which `lib/services.ts` wires together. Green boxes exist today & dashed grey boxes are planned, so at the moment Neon Postgres is the only external service in use, & 8 of its 11 tables (jumps, drop zones, tags, gear, the links from jumps to both, & the licences, grades & sign-offs behind Progress) are wired up. Sign-in is built on Auth.js with Microsoft Entra ID (ADR 0002), waiting only on an App Registration to switch on. OCR & photo storage now sit behind ports of their own too, with Gemini & Vercel Blob adapters (ADR 0005), which keeps every page unaware of the provider behind it. The diagram predates them, along with hosting & sign-in, & redrawing it is on the roadmap.
+The diagram follows a request from the browser to the data. The Next.js 16 app on Vercel reaches its data & outside services through ports, which `lib/services.ts` wires to adapters. Neon Postgres holds the data, with 10 of its 12 tables in use (`jump_partners` & `jump_photos` are still waiting), Gemini reads logbook pages, a private Vercel Blob store keeps their photos & drop zone requests become GitHub issues. Sign-in runs on Auth.js with Microsoft Entra ID (ADR 0002). The diagram was drawn before most of this existed, so its dashed grey planned boxes are now built, with Vercel Blob in place of Cloudflare R2. Redrawing it is on the roadmap.
 
 ### Ports & adapters
 
 <p align="center"><img src="docs/architecture_diagrams/skydive_log_ports_and_adapters.svg" alt="Ports and adapters diagram" width="85%"></p>
 
-This diagram zooms in on the code itself. On the left, imports only ever point downwards, so the pure domain rules at the bottom never depend on Next.js, the database or a provider. On the right, the adapters implement the port interfaces & the same contract tests run against both, with the Drizzle adapter tested on PGlite (Postgres compiled to run in-process) & the in-memory adapter doubling as the engine behind demo mode. The grey box, the ports for OCR & storage, has since been built (ADR 0005).
+This diagram zooms in on the code itself. On the left, imports only ever point downwards, so the pure domain rules at the bottom never depend on Next.js, the database or a provider. On the right, the adapters implement the port interfaces & the same contract tests run against both, with the Drizzle adapter tested on PGlite (Postgres compiled to run in-process) & the in-memory adapter doubling as the engine behind demo mode. The grey box, the ports for OCR & storage, has since been built (ADR 0005), alongside Gemini, Vercel Blob & GitHub adapters that the diagram doesn't show yet.
 
 ### Stack
 
@@ -131,7 +131,8 @@ This diagram zooms in on the code itself. On the left, imports only ever point d
 | Database | PostgreSQL on Neon, via Drizzle ORM | Supabase, Azure PG, self-hosted |
 | Object storage | Vercel Blob, in a private store | Cloudflare R2, Backblaze B2, Azure Blob |
 | OCR | Google Gemini 3.8 Flash | Claude Sonnet vision, Azure Document Intelligence |
-| Sign-in | Microsoft Entra ID (planned) | Auth0, Clerk, Google OIDC |
+| Sign-in | Microsoft Entra ID, through Auth.js v5 | Auth0, Clerk, Google OIDC |
+| Drop zone requests | GitHub issues, opened by a GitHub App | An admin screen |
 | Validation | Zod, at the app boundary | |
 | Tests | Vitest, with Playwright planned | |
 | Hosting | Vercel Hobby | Cloudflare Pages, Azure Static Web Apps |
@@ -144,16 +145,22 @@ src/
   app/
     (app)/          # signed-in routes: Today, logbook, progress, stats, gear, settings, beta, year in review
     (marketing)/    # public routes: sign in, about, contact
+    api/auth/       # Auth.js sign-in routes
     api/export/     # JSON backup
   components/       # React components, server components by default
   domain/           # pure rules with no I/O: BS progression, currency, opening heights, stats
   ports/            # interfaces describing what the app needs from outside
   adapters/
     db/             # Drizzle schema & Neon-backed repositories
-    memory/         # in-memory repositories for tests & demo mode
-  lib/              # composition root, user seam, form schema, formatting, demo data
+    memory/         # in-memory stand-ins for tests & demo mode
+    gemini/         # reads logbook pages
+    vercel-blob/    # keeps page photos
+    github/         # opens drop zone request issues
+  lib/              # composition root, sign-in, form schemas, formatting, demo data
   test-support/     # PGlite harness & the shared repository contracts
+  proxy.ts          # 1st check on private routes
 drizzle/            # generated SQL migrations
+scripts/            # migrations & drop zone catalogue tools
 docs/               # architecture, ADRs, diagrams, roadmap & screenshots
 ```
 
@@ -173,7 +180,7 @@ docs/               # architecture, ADRs, diagrams, roadmap & screenshots
 | `pnpm db:add-drop-zone` | Adds 1 drop zone to the global catalogue |
 | `pnpm db:verify-drop-zone` | Verifies a requested drop zone from its GitHub issue (the verify workflow runs it) |
 
-`pnpm test` runs 261 tests covering the British Skydiving rules, the logbook statistics & the repository contracts, which run against both adapters. Every tag rule, from the starter set to which tags carry over to the next jump & which old ones to suggest retiring, lives in `src/domain/tag-rules.ts`. Design tokens live in `src/app/globals.css`, & Tailwind's default palette & type scale are cleared so only the tokens can be used. If you're an AI coding assistant, read [AGENTS.md](AGENTS.md) 1st.
+`pnpm test` covers the British Skydiving rules, the logbook statistics & the repository contracts, which run against both adapters. Every tag rule, from the starter set to which tags carry over to the next jump & which old ones to suggest retiring, lives in `src/domain/tag-rules.ts`. Design tokens live in `src/app/globals.css`, & Tailwind's default palette & type scale are cleared so only the tokens can be used. If you're an AI coding assistant, read [AGENTS.md](AGENTS.md) 1st.
 
 Every pull request & every push to `main` runs [CI](.github/workflows/ci.yml): typecheck, test & build. Vercel deploys a preview for every branch & production when `main` changes. Production migrations never run on a deploy: start the [Migrate production database](.github/workflows/migrate.yml) workflow by hand from the Actions tab, typing `production` to confirm. Adding the `verified` label to a drop zone request issue runs [Verify a requested drop zone](.github/workflows/verify-drop-zone.yml), which adds it to the catalogue.
 
